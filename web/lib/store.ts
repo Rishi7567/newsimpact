@@ -1,0 +1,144 @@
+// Central wall state machine (Zustand). Enforces the hard invariants from
+// DESIGN-DETAILS.md §3: <=1 audio, <=MAX_CONCURRENT_PLAYERS streaming,
+// non-live tiles render as cheap posters (no iframe mounted).
+
+import { create } from "zustand";
+import type { GoldenPath, Source, TileState } from "./types";
+import type { WatchState } from "./watch";
+import type { Quote } from "./quotes";
+import { saveWatchlist } from "./watchlist";
+import { GOLDEN_PATH } from "@/data/goldenPath";
+import {
+  MAX_CONCURRENT_PLAYERS,
+  nextLiveSet,
+} from "./rotation";
+
+interface WallState {
+  sources: Source[];
+  liveSet: string[]; // source ids currently streaming
+  focusedId: string | null; // the one tile with audio
+  rotationPaused: boolean;
+
+  // Golden-path data (seed by default; replaced by live API when available)
+  goldenPath: GoldenPath;
+  dataLive: boolean; // true once served by the live API
+  setGoldenPath: (gp: GoldenPath, live: boolean) => void;
+
+  // Live watcher state (polled once in page.tsx; shared by Live Signals + tile captions)
+  watch: WatchState | null;
+  watchNoApi: boolean;
+  setWatch: (w: WatchState | null, noApi: boolean) => void;
+  quotes: Quote[];
+  setQuotes: (q: Quote[]) => void;
+
+  // Watchlist (#10) — persisted to localStorage
+  watchlist: string[];
+  watchlistOnly: boolean;
+  setWatchlist: (list: string[]) => void;
+  addTicker: (t: string) => void;
+  removeTicker: (t: string) => void;
+  toggleWatchlistOnly: () => void;
+
+  // Golden-path demo state
+  demoActive: boolean;
+  transcriptIndex: number; // how many transcript lines have streamed in
+  revealedImpacts: number; // how many impact rows have appeared
+
+  init: (sources: Source[], initialLive: string[]) => void;
+  tileState: (id: string) => TileState;
+  focus: (id: string) => void;
+  blur: () => void;
+  rotate: () => void;
+  setPaused: (b: boolean) => void;
+
+  startDemo: (powellSourceId: string) => void;
+  stopDemo: () => void;
+  setTranscriptIndex: (n: number) => void;
+  setRevealedImpacts: (n: number) => void;
+}
+
+export const useWall = create<WallState>((set, get) => ({
+  sources: [],
+  liveSet: [],
+  focusedId: null,
+  rotationPaused: false,
+  goldenPath: GOLDEN_PATH,
+  dataLive: false,
+  watch: null,
+  watchNoApi: false,
+  quotes: [],
+  watchlist: [],
+  watchlistOnly: false,
+  demoActive: false,
+  transcriptIndex: 0,
+  revealedImpacts: 0,
+
+  setGoldenPath: (gp, live) => set({ goldenPath: gp, dataLive: live }),
+
+  setWatch: (watch, watchNoApi) => set({ watch, watchNoApi }),
+  setQuotes: (quotes) => set({ quotes }),
+
+  setWatchlist: (list) => {
+    saveWatchlist(list);
+    set({ watchlist: list });
+  },
+  addTicker: (t) =>
+    set((s) => {
+      const tk = t.trim().toUpperCase();
+      if (!tk || s.watchlist.includes(tk)) return s;
+      const list = [...s.watchlist, tk];
+      saveWatchlist(list);
+      return { watchlist: list };
+    }),
+  removeTicker: (t) =>
+    set((s) => {
+      const list = s.watchlist.filter((x) => x !== t);
+      saveWatchlist(list);
+      return { watchlist: list };
+    }),
+  toggleWatchlistOnly: () => set((s) => ({ watchlistOnly: !s.watchlistOnly })),
+
+  init: (sources, initialLive) =>
+    set({ sources, liveSet: initialLive.slice(0, MAX_CONCURRENT_PLAYERS) }),
+
+  tileState: (id) => {
+    const { focusedId, liveSet } = get();
+    if (focusedId === id) return "FOCUSED";
+    if (liveSet.includes(id)) return "LIVE";
+    return "THUMBNAIL";
+  },
+
+  focus: (id) =>
+    set((s) => {
+      // Focusing pins the tile live and pauses rotation so video isn't yanked.
+      const liveSet = s.liveSet.includes(id)
+        ? s.liveSet
+        : [id, ...s.liveSet].slice(0, MAX_CONCURRENT_PLAYERS);
+      return { focusedId: id, liveSet, rotationPaused: true };
+    }),
+
+  blur: () => set({ focusedId: null, rotationPaused: false }),
+
+  rotate: () =>
+    set((s) => {
+      if (s.rotationPaused) return s;
+      return { liveSet: nextLiveSet(s.sources, s.liveSet, s.focusedId) };
+    }),
+
+  setPaused: (b) => set({ rotationPaused: b }),
+
+  // Golden path runs in the right panel (transcript + impacts); keep the live wall intact.
+  startDemo: () =>
+    set({
+      demoActive: true,
+      rotationPaused: true,
+      transcriptIndex: 0,
+      revealedImpacts: 0,
+    }),
+
+  stopDemo: () =>
+    set({ demoActive: false, rotationPaused: false, focusedId: null }),
+
+  setTranscriptIndex: (n) => set({ transcriptIndex: n }),
+  setRevealedImpacts: (n) => set({ revealedImpacts: n }),
+}));
