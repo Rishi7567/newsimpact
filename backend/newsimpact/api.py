@@ -1,0 +1,661 @@
+"""FastAPI layer — serves the war-room UI live data.
+
+Endpoints:
+  GET /health          → liveness
+  GET /golden-path     → full GoldenPath payload (cached; matches web GoldenPath type)
+  POST /golden-path/refresh → recompute from live market data (+ stance model if installed)
+  GET /sources         → the configured wall sources
+  GET /event-study/{ticker}?date=YYYY-MM-DD → ad-hoc single-event study
+
+The UI treats this as an enhancement: if the API is down it falls back to its seeded
+golden path (RESUME-STRATEGY.md "never broken").
+"""
+from __future__ import annotations
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from .event_study import run_event_study
+from .golden import build_and_cache, load_cached
+
+
+class ConnectRequest(BaseModel):
+    text: str
+
+
+# ── Background adaptive watcher ───────────────────────────────────────────────
+import threading  # noqa: E402
+import time  # noqa: E402
+from dataclasses import asdict  # noqa: E402
+
+_watch_lock = threading.Lock()
+_watch_state = {"running": False, "started_at": None, "cycles": 0}
+_watch_thread = None  # type: ignore
+
+
+# Leg 5: SSE connections wait on a version counter guarded by a condition and wake
+# the moment new data lands, instead of discovering it on the next fixed tick.
+# (Condition + version is multi-client safe: no Event.clear() races.)
+_change_cond = threading.Condition()
+_change_version = 0
+
+
+def _notify_change() -> None:
+    global _change_version
+    with _change_cond:
+        _change_version += 1
+        _change_cond.notify_all()
+
+
+def _wait_change(last_seen: int, timeout: float) -> int:
+    """Block (in a worker thread) until the version moves past last_seen or timeout."""
+    with _change_cond:
+        if _change_version == last_seen:
+            _change_cond.wait(timeout)
+        return _change_version
+
+
+def _watch_loop():
+    """Leg 1 loop: per-feed conditional-GET scheduling on a 1s tick (not one global
+    ~20s sleep). Unchanged feeds answer HTTP 304 in ~0.3s, so frequent polling is
+    cheap; an alert drops every cadence from calm to fast for a window."""
+    from .ingest import FeedPoller
+    from .watcher import DEFAULT_CHANNELS, DEFAULT_WEBSITES, Watcher
+
+    w = Watcher(on_change=_notify_change)
+    poller = FeedPoller(DEFAULT_WEBSITES)
+    _watch_state["watcher"] = w  # type: ignore
+    _watch_state["poller"] = poller  # type: ignore
+    last_channel_sweep = 0.0
+    cycle = 0
+    while _watch_state["running"]:
+        now = time.time()
+        polled = False
+
+        # websites: only the feeds that are due (per-feed cadence, cheap 304s)
+        for name, _url in poller.due(now):
+            if not _watch_state["running"]:
+                break
+            polled = True
+            try:
+                for title in poller.poll(name):
+                    r = w.process_text(name, "website", title)
+                    if r is not None and r.status == "alert":
+                        poller.set_alert()  # something is happening — speed everything up
+            except Exception:
+                pass
+
+        # channels: OCR sweep in its OWN thread — grabbing 6 stream frames costs
+        # seconds of network I/O and must never block the 5s alert-mode RSS cadence.
+        # (Watcher.process_text is lock-serialized, so concurrent land is safe.)
+        if (now - last_channel_sweep >= poller.channel_interval()
+                and not _watch_state.get("channel_sweeping")):
+            last_channel_sweep = now
+            polled = True
+            _watch_state["channel_sweeping"] = True
+
+            def _sweep():
+                try:
+                    for sid, cid in DEFAULT_CHANNELS.items():
+                        if not _watch_state["running"]:
+                            break
+                        try:
+                            w.read_channel(sid, cid)
+                        except Exception:
+                            pass
+                finally:
+                    _watch_state["channel_sweeping"] = False
+
+            threading.Thread(target=_sweep, daemon=True).start()
+
+        if polled:
+            cycle += 1
+            _watch_state["cycles"] = cycle
+            with _watch_lock:
+                w.reads = w.reads[-250:]
+                w.alerts = w.alerts[-60:]
+
+        time.sleep(1.0)  # scheduler tick — cheap; per-feed cadence decides real work
+
+# ── Leg 3: warm everything at startup, in the background ────────────────────
+# Baseline measurement: the FIRST headline paid ~8.7s of lazy model/data loading
+# (MiniLM, FinBERT, spaCy matcher, returns cache, ...). Warmup moves that cost to
+# server boot (in a daemon thread — the API answers immediately), so the first
+# real headline hits fully warm code (~0.1s).
+_warmup_state: dict = {"done": False, "steps": {}}
+
+
+def _warmup() -> None:
+    t_all = time.perf_counter()
+
+    def step(name: str, fn) -> None:
+        t0 = time.perf_counter()
+        try:
+            fn()
+            _warmup_state["steps"][name] = round((time.perf_counter() - t0) * 1000)
+        except Exception as e:  # noqa: BLE001 — warmup must never crash the server
+            _warmup_state["steps"][name] = f"failed: {type(e).__name__}"
+
+    step("fastgate", lambda: __import__("newsimpact.fastgate", fromlist=["gate"]).gate())
+    step("linker", lambda: __import__("newsimpact.linker", fromlist=["link"]).link("warmup: Nvidia and $AAPL"))
+
+    def _embed_warm():
+        from .embeddings import embed
+
+        embed("warmup: oil prices and interest rates")
+
+    step("embeddings", _embed_warm)
+    step("profiles", lambda: __import__("newsimpact.themes", fromlist=["_index"])._index())
+    step("returns_cache", lambda: __import__("newsimpact.returns_cache", fromlist=["available"]).available())
+    step("ripple", lambda: __import__("newsimpact.ripple", fromlist=["neighbors"]).neighbors("NVDA"))
+    step("leadlag", lambda: __import__("newsimpact.leadlag", fromlist=["_scores"])._scores())
+    step("meta_labeler", lambda: __import__("newsimpact.meta_labeler", fromlist=["available"]).available())
+
+    def _sentiment_warm():
+        from .sentiment_ensemble import analyze
+
+        analyze("stocks rally on strong earnings")  # loads VADER + FinBERT if present
+
+    step("sentiment", _sentiment_warm)
+    step("yfinance", lambda: __import__("yfinance"))  # heavy import; pre-pay it here
+
+    def _connect_warm():
+        from .connect import connect
+
+        connect("warmup: oil prices rise on supply concerns")  # end-to-end warm pass
+
+    step("connect", _connect_warm)
+    _warmup_state["done"] = True
+    _warmup_state["total_ms"] = round((time.perf_counter() - t_all) * 1000)
+
+
+from contextlib import asynccontextmanager  # noqa: E402
+
+
+@asynccontextmanager
+async def _lifespan(app):
+    threading.Thread(target=_warmup, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="NewsImpact API", version="0.1.0", lifespan=_lifespan)
+
+# Dev-friendly CORS (lock down in production).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+def health() -> dict:
+    """Component health (#3): what's up, what's degraded — a pro-grade status readout."""
+    import os
+
+    from . import leadlag, meta_labeler, realtime, returns_cache, ripple
+
+    backend = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    stance_ok = os.path.exists(os.path.join(backend, "models", "stance_binary", "metrics.txt"))
+    components = {
+        "returns_cache": returns_cache.available(),
+        "stance_model": stance_ok,
+        "meta_labeler": meta_labeler.available(),
+        "ripple_graph": ripple.available(),
+        "leadlag": bool(leadlag._scores()),
+        "watcher_running": _watch_state["running"],
+        "watcher_cycles": _watch_state["cycles"],
+        "realtime_prices": realtime.active(),
+        "realtime_connected": bool(realtime._state.get("connected")),
+        "llm_brain": bool(os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY")),
+    }
+    poller = _watch_state.get("poller")  # type: ignore
+    if poller is not None:
+        components["ingest"] = poller.stats()
+    components["warmup"] = _warmup_state
+    core_ok = components["returns_cache"] and components["ripple_graph"]
+    return {"status": "ok" if core_ok else "degraded", "components": components}
+
+
+@app.get("/golden-path")
+def golden_path() -> dict:
+    payload = load_cached()
+    if payload is None:
+        payload = build_and_cache()  # first call computes + caches
+    return payload
+
+
+@app.post("/golden-path/refresh")
+def refresh_golden_path() -> dict:
+    return build_and_cache()
+
+
+@app.get("/sources")
+def sources() -> list[dict]:
+    # Kept in sync with web/data/sources.ts (verified channel ids).
+    return [
+        {"id": "fed", "name": "Federal Reserve", "category": "wire", "youtubeVideoId": "aoSpFHCrtLM"},
+        {"id": "bloomberg", "name": "Bloomberg TV", "category": "finance", "youtubeChannelId": "UCIALMKvObZNtJ6AmdCLP7Lg"},
+        {"id": "yahoo-finance", "name": "Yahoo Finance", "category": "finance", "youtubeChannelId": "UCEAZeUIeJs0IjQiqTCdVSIg"},
+        {"id": "schwab", "name": "Schwab Network", "category": "finance", "youtubeChannelId": "UCqoSrYgusd8ZddtMoWhjHYA"},
+        {"id": "aljazeera", "name": "Al Jazeera English", "category": "world", "youtubeChannelId": "UCNye-wNBqNL5ZzHSJj3l8Bg"},
+        {"id": "dw-news", "name": "DW News", "category": "world", "youtubeChannelId": "UCknLrEdhRCp1aegoMqRaCZg"},
+        {"id": "france24", "name": "France 24 English", "category": "world", "youtubeChannelId": "UCQfwfsi5VrQ8yKZ-UWmAEFg"},
+        {"id": "cna", "name": "CNA", "category": "world", "youtubeChannelId": "UC83jt4dlz1Gjl58fzQrrKZg"},
+        {"id": "reuters", "name": "Reuters", "category": "wire", "youtubeChannelId": "UChqUTb7kYRX8-EiaN3XFrSQ"},
+    ]
+
+
+@app.get("/event-study/{ticker}")
+def event_study(ticker: str, date: str, market: str = "SPY") -> dict:
+    res = run_event_study(ticker.upper(), date, market=market)
+    if res is None:
+        raise HTTPException(status_code=422, detail="insufficient price data for that ticker/date")
+    return res.as_dict()
+
+
+@app.post("/connect")
+def connect_text(req: ConnectRequest) -> dict:
+    """Any news text -> affected stocks (first-order + grounded second-order). Needs the
+    connection deps (spaCy/sentence-transformers) installed; imported lazily."""
+    if not req.text.strip():
+        raise HTTPException(status_code=422, detail="provide non-empty 'text'")
+    from .connect import connect
+
+    return connect(req.text)
+
+
+_live_cache: dict = {}  # channel_id -> (expires, result)
+
+
+@app.get("/live-status/{channel_id}")
+def live_status(channel_id: str) -> dict:
+    """Is this YouTube channel currently live + embeddable? Cached (~5 min) since yt-dlp
+    resolution is slow. Lets the UI fall back (e.g. Yahoo Finance off-hours -> CNA)."""
+    now = time.time()
+    hit = _live_cache.get(channel_id)
+    if hit and hit[0] > now:
+        return hit[1]
+    result = {"live": False, "video_id": None, "title": None}
+    try:
+        import yt_dlp
+
+        opts = {"quiet": True, "no_warnings": True, "skip_download": True}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(
+                f"https://www.youtube.com/channel/{channel_id}/live", download=False
+            )
+        # live AND embeddable (a live-but-embedding-disabled stream also shows "unavailable")
+        if info.get("is_live") and info.get("playable_in_embed", True):
+            result = {"live": True, "video_id": info.get("id"), "title": info.get("title")}
+    except Exception:
+        pass
+    _live_cache[channel_id] = (now + 300, result)
+    return result
+
+
+def _synthesize(alerts: list) -> dict:
+    """Evidential (Dempster-Shafer) conviction fusion + a one-line market read (#1).
+    Each source's read on a ticker is reliability-weighted evidence, combined into a
+    conviction + an uncertainty — agreement raises conviction, conflict lowers it."""
+    from collections import defaultdict
+
+    from . import fusion
+    from .watcher import reliability
+
+    ev: dict = defaultdict(list)
+    srcs: dict = defaultdict(set)
+    for r in alerts:
+        rel = reliability(getattr(r, "source", ""))
+        corrs = getattr(r, "corroborations", []) or []  # Leg 2: dup outlets = extra evidence
+        for a in getattr(r, "affected", []) or []:
+            d = a.get("direction")
+            if d in ("up", "down"):
+                conf = float(a.get("confidence", 0.5))
+                ev[a["ticker"]].append({"direction": d, "confidence": conf, "reliability": rel})
+                srcs[a["ticker"]].add(getattr(r, "source", ""))
+                for s in corrs:  # corroborating source: same read, its own reliability,
+                    ev[a["ticker"]].append({  # slightly discounted (we didn't re-analyze)
+                        "direction": d, "confidence": round(conf * 0.9, 3),
+                        "reliability": reliability(s)})
+                    srcs[a["ticker"]].add(s)
+
+    conv = []
+    for tk, evidence in ev.items():
+        f = fusion.fuse(evidence)
+        if f["conviction"] < 0.25:
+            continue
+        conv.append({"ticker": tk, "direction": f["direction"], "conviction": f["conviction"],
+                     "uncertainty": f["uncertainty"], "sources": len(srcs[tk])})
+    conv.sort(key=lambda x: -x["conviction"])
+
+    if not alerts:
+        brief = "Quiet tape — no market-moving signals yet."
+    else:
+        ups = [c["ticker"] for c in conv if c["direction"] == "up"][:3]
+        downs = [c["ticker"] for c in conv if c["direction"] == "down"][:3]
+        bits = []
+        if ups:
+            bits.append("bid: " + ", ".join(ups))
+        if downs:
+            bits.append("offered: " + ", ".join(downs))
+        brief = f"{len(alerts)} active signals." + (" " + " · ".join(bits) if bits else "")
+
+    # risk-on/off tilt (#9): growth/equity bid + safe-havens offered = risk-on, and vice versa
+    risk_on = {"SPY", "QQQ", "DIA", "XLK", "XLY", "SMH", "NVDA", "TSLA", "AAPL", "ARKK", "XLF", "KRE", "XLI"}
+    risk_off = {"GLD", "TLT", "UUP", "XLU", "XLP"}
+    score = 0
+    for c in conv:
+        if c["ticker"] in risk_on:
+            score += 1 if c["direction"] == "up" else -1
+        elif c["ticker"] in risk_off:
+            score += -1 if c["direction"] == "up" else 1
+    risk_label = "risk-on" if score >= 2 else "risk-off" if score <= -2 else "mixed"
+    return {"brief": brief, "convergence": conv[:8], "risk": {"label": risk_label, "score": score}}
+
+
+@app.post("/watch/start")
+def watch_start() -> dict:
+    """Start the background adaptive watcher (channels via OCR + websites via RSS)."""
+    global _watch_thread
+    if not _watch_state["running"]:
+        _watch_state["running"] = True
+        _watch_state["started_at"] = time.time()
+        _watch_thread = threading.Thread(target=_watch_loop, daemon=True)
+        _watch_thread.start()
+    return {"running": True}
+
+
+@app.post("/watch/stop")
+def watch_stop() -> dict:
+    _watch_state["running"] = False
+    try:  # persist the co-mention graph before going quiet
+        from .comention import flush
+
+        flush()
+    except Exception:
+        pass
+    return {"running": False}
+
+
+# ── WebSub (Leg 1, push path) ─────────────────────────────────────────────────
+@app.get("/websub/callback")
+def websub_verify(request: Request):
+    """Hub verification handshake: echo hub.challenge to confirm the subscription."""
+    from fastapi.responses import PlainTextResponse
+
+    challenge = request.query_params.get("hub.challenge", "")
+    return PlainTextResponse(challenge)
+
+
+@app.post("/websub/callback")
+async def websub_receive(request: Request) -> dict:
+    """A hub pushed new content: parse it and feed titles straight into the watcher.
+    This is the ~0s detection path; fast-polling keeps running underneath regardless."""
+    import feedparser
+
+    body = await request.body()
+    w = _watch_state.get("watcher")  # type: ignore
+    n = 0
+    if w is not None and body:
+        try:
+            d = feedparser.parse(body)
+            for e in d.entries[:10]:
+                title = e.get("title", "")
+                if title and w.process_text("websub", "website", title) is not None:
+                    n += 1
+        except Exception:
+            pass
+    return {"accepted": n}
+
+
+@app.post("/websub/subscribe")
+def websub_subscribe() -> dict:
+    """Try to subscribe every configured feed at its advertised hub. Needs a public
+    WEBSUB_CALLBACK_BASE; without one this reports 'disabled' (fast-poll still covers us)."""
+    from .ingest import try_subscribe_all
+    from .watcher import DEFAULT_WEBSITES
+
+    return {"results": try_subscribe_all(DEFAULT_WEBSITES)}
+
+
+@app.get("/watch/state")
+def watch_state() -> dict:
+    """Latest reads + alerts. Auto-starts the loop on first poll."""
+    if not _watch_state["running"]:
+        watch_start()
+    w = _watch_state.get("watcher")  # type: ignore
+    if w is None:
+        return {"running": _watch_state["running"], "cycles": 0, "alerts": [], "reads": []}
+    with _watch_lock:
+        recent = sorted(w.alerts[-30:], key=lambda r: -getattr(r, "score", 0.0))[:20]
+        synthesis = _synthesize(recent)
+        alerts = [asdict(r) for r in recent]  # importance-ranked (#2d)
+        reads = [asdict(r) for r in w.reads[-40:]][::-1]
+    return {
+        "running": _watch_state["running"],
+        "cycles": _watch_state["cycles"],
+        "synthesis": synthesis,
+        "alerts": alerts,
+        "reads": reads,
+    }
+
+
+_tr_evaluating = threading.Event()
+
+
+@app.get("/track-record")
+def track_record_endpoint() -> dict:
+    """B5: the live scoreboard — every decided call, scored against real prices once
+    old enough. Evaluation (network) runs in a background thread so this endpoint
+    always answers instantly; freshly scored calls appear on the next request."""
+    from . import track_record
+
+    if not _tr_evaluating.is_set():
+        _tr_evaluating.set()
+
+        def _eval():
+            try:
+                track_record.evaluate_pending()
+            except Exception:
+                pass
+            finally:
+                _tr_evaluating.clear()
+
+        threading.Thread(target=_eval, daemon=True).start()
+    return track_record.summary()
+
+
+@app.get("/evaluation")
+def evaluation() -> dict:
+    """Measured, checkable metrics (#4) — the proof. Aggregates what the pipeline has produced."""
+    import json
+    import os
+
+    backend = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def kv(*parts) -> dict:
+        d: dict = {}
+        p = os.path.join(backend, *parts)
+        if os.path.exists(p):
+            for line in open(p, encoding="utf-8"):
+                if "=" in line:
+                    k, v = line.strip().split("=", 1)
+                    d[k] = v
+        return d
+
+    def js(*parts):
+        p = os.path.join(backend, *parts)
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                return json.load(f)
+        return None
+
+    def num(d, k):
+        try:
+            return round(float(d[k]), 4)
+        except (KeyError, ValueError, TypeError):
+            return None
+
+    m = kv("models", "stance_binary", "metrics.txt")
+    a = kv("models", "stance_binary", "abstain.txt")
+    out: dict = {
+        "stance": {
+            "accuracy": num(m, "accuracy"), "macro_f1": num(m, "macro_f1"),
+            "selective_accuracy": num(a, "selective_accuracy"),
+            "coverage": num(a, "coverage"), "threshold": num(a, "abstain_threshold"),
+        },
+        "meta_labeler": js("models", "meta_metrics.json"),
+    }
+    ce = js("data_out", "cross_event_study.json")
+    if ce and ce.get("results", {}).get("NVDA", {}).get("all"):
+        out["event_study"] = {"headline": "NVDA post-FOMC (n=24)", "result": ce["results"]["NVDA"]["all"]}
+
+    from . import ripple
+
+    g = ripple._graph()
+    out["ripple_graph"] = {"nodes": len(g), "edges": sum(len(v) for v in g.values())}
+    return out
+
+
+@app.get("/quotes")
+def quotes(tickers: str = "SPY,QQQ,DIA,XLE,SMH,XLK,XLF,KRE,GLD,USO,TLT,UUP,NVDA,AAPL,TSLA") -> dict:
+    """Per-ticker % change + a 30-pt sparkline. Uses LIVE Finnhub prices when a key is set,
+    otherwise end-of-day from the returns cache (graceful fallback)."""
+    import numpy as np
+
+    from . import realtime
+    from .returns_cache import _load
+
+    realtime.start()  # no-op without FINNHUB_API_KEY
+    live = {q["ticker"]: q for q in realtime.live_quotes()}
+
+    L = _load()
+    idx = L[2] if L is not None else {}
+    returns = L[1] if L is not None else None
+    out = []
+    for t in [x.strip().upper() for x in tickers.split(",") if x.strip()]:
+        entry = None
+        if t in idx and returns is not None:
+            col = returns[:, idx[t]]
+            cum = (np.cumprod(1 + col[-30:]) - 1) * 100
+            entry = {
+                "ticker": t,
+                "changePct": round(float(col[-1]) * 100, 2),
+                "spark": [round(float(x), 3) for x in cum],
+                "live": False,
+            }
+        if t in live:
+            lv = live[t]
+            entry = entry or {"ticker": t, "spark": [], "changePct": 0.0, "live": True}
+            entry["changePct"] = lv["changePct"]
+            entry["price"] = lv["price"]
+            entry["live"] = True
+        if entry:
+            out.append(entry)
+    return {"quotes": out, "live": realtime.active()}
+
+
+def _stream_payload() -> dict:
+    w = _watch_state.get("watcher")  # type: ignore
+    q = quotes()["quotes"]
+    if w is None:
+        return {"running": _watch_state["running"], "cycles": _watch_state["cycles"],
+                "synthesis": None, "alerts": [], "reads": [], "quotes": q}
+    with _watch_lock:
+        recent = sorted(w.alerts[-30:], key=lambda r: -getattr(r, "score", 0.0))[:20]
+        synthesis = _synthesize(recent)
+        alerts = [asdict(r) for r in recent]  # importance-ranked (#2d)
+        reads = [asdict(r) for r in w.reads[-40:]][::-1]
+    return {"running": _watch_state["running"], "cycles": _watch_state["cycles"],
+            "synthesis": synthesis, "alerts": alerts, "reads": reads, "quotes": q}
+
+
+@app.get("/stream")
+async def stream():
+    """Server-Sent Events push (Leg 5): event-driven, not clocked. Each connection
+    sleeps on the change condition and is woken the instant the watcher lands new
+    data (~ms), with a heartbeat push every few seconds as a liveness fallback.
+    The browser's EventSource auto-reconnects, so the UI stays live without polling."""
+    import asyncio
+    import json as _json
+
+    from fastapi.responses import StreamingResponse
+
+    HEARTBEAT_S = 5.0   # max quiet time between pushes (also refreshes quotes)
+    COALESCE_S = 0.15   # batch a burst of reads (one RSS batch = one push, not ten)
+
+    async def gen():
+        watch_start()
+        seen = -1  # force an immediate first payload
+        while True:
+            try:
+                v = await asyncio.to_thread(_wait_change, seen, HEARTBEAT_S)
+                if v != seen:
+                    await asyncio.sleep(COALESCE_S)  # let the burst finish, push once
+                    v = _change_version
+                seen = v
+                payload = _stream_payload()
+                yield f"data: {_json.dumps(payload)}\n\n"
+            except Exception:
+                yield "event: ping\ndata: {}\n\n"
+                await asyncio.sleep(1.0)
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+_hist_cache: dict = {}
+
+
+@app.get("/history/{ticker}")
+def history(ticker: str, period: str = "6mo") -> dict:
+    """Daily OHLC candles for a ticker (yfinance, cached 1h) — for the price chart (#6)."""
+    now = time.time()
+    key = f"{ticker.upper()}:{period}"
+    hit = _hist_cache.get(key)
+    if hit and hit[0] > now:
+        return hit[1]
+    out = {"ticker": ticker.upper(), "candles": []}
+    try:
+        import pandas as pd
+        import yfinance as yf
+
+        df = yf.download(ticker.upper(), period=period, progress=False, auto_adjust=True)
+        if isinstance(df.columns, pd.MultiIndex):
+            df.columns = df.columns.get_level_values(0)  # flatten single-ticker MultiIndex
+        if "Open" in df.columns:
+            for ts, row in df.dropna().iterrows():
+                out["candles"].append({
+                    "time": str(ts.date()),
+                    "open": round(float(row["Open"]), 2),
+                    "high": round(float(row["High"]), 2),
+                    "low": round(float(row["Low"]), 2),
+                    "close": round(float(row["Close"]), 2),
+                })
+    except Exception:
+        pass
+    _hist_cache[key] = (now + 3600, out)
+    return out
+
+
+@app.get("/cross-event-study")
+def cross_event_study() -> dict:
+    """Aggregated CAR across many FOMC events (see FINDINGS.md). Served from cache;
+    regenerate with `python -m scripts.cross_event_study`."""
+    import json
+    import os
+
+    p = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "data_out", "cross_event_study.json",
+    )
+    if not os.path.exists(p):
+        raise HTTPException(status_code=404, detail="run scripts.cross_event_study first")
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
