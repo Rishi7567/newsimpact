@@ -2,6 +2,8 @@
 
 **A local, privacy-first engine that reads live financial news and shows which stocks it moves — with honest, calibrated confidence and an event-study paper trail.**
 
+![NewsImpact war-room](docs/images/hero.png)
+
 NewsImpact reads news wires (RSS) and live broadcast channels (OCR), figures out *what
 happened* and *which companies are affected* — including the non-obvious second-order
 names — and grades every call against real market data. It runs entirely on your machine;
@@ -68,6 +70,25 @@ up it serves live data and falls back silently if not — so the UI is never bro
 
 ---
 
+## Screenshots
+
+**Golden path** — press play to stream a real FOMC press conference; the impact panel
+reacts with affected tickers, calibrated confidence, and event-study numbers:
+
+![Golden path](docs/images/golden.png)
+
+**Live Signals** — the adaptive watcher reads wires and channels in real time; typed event
+chips (earnings beat, guidance raise…), a market read, and importance-ranked alerts:
+
+![Live signals](docs/images/signals.png)
+
+**Proof** — every measured, checkable number: stance accuracy, meta-labeling, an NVDA
+event study, the ripple graph, and the live track record with calibration:
+
+![Proof](docs/images/proof.png)
+
+---
+
 ## Tech stack
 
 | Area | Choices | Why |
@@ -112,15 +133,9 @@ web/
   components/            war-room UI (video wall, impact panel, signals, proof, charts)
   lib/                   API clients, SSE stream, store, types
 
-docs (root):
-  ARCHITECTURE.md   system design + UX
-  DESIGN.md / DESIGN-DETAILS.md   design system, event-study math, state machines
-  ACCURACY.md       accuracy engineering + the abstain doctrine
-  FINDINGS.md       empirical results with honest caveats
-  DATASET.md        data sources + the capture "dataset clock"
-  RESEARCH-NOTES.md techniques + references
-  COSTS.md / DEPLOY.md / BUILD-LOG.md
-  RUNNING.md        launch reference
+README.md         this file
+RUNNING.md        day-to-day launch reference
+LICENSE           MIT
 ```
 
 ---
