@@ -1,0 +1,190 @@
+# NewsImpact
+
+**A local, privacy-first engine that reads live financial news and shows which stocks it moves — with honest, calibrated confidence and an event-study paper trail.**
+
+NewsImpact reads news wires (RSS) and live broadcast channels (OCR), figures out *what
+happened* and *which companies are affected* — including the non-obvious second-order
+names — and grades every call against real market data. It runs entirely on your machine;
+no data leaves it, and no API keys are required.
+
+> **Not investment advice.** This is a research and portfolio project. Every metric in this
+> repository is reproducible from the included scripts.
+
+---
+
+## Why it's different
+
+Most "news sentiment" tools wrap a cloud API and imply an accuracy no one can deliver.
+NewsImpact is built on one principle: **be excellent where accuracy is real, and honest
+where it isn't.**
+
+- **Reads, doesn't just match** — entity linking with disambiguation ("Apple" the company
+  vs. "apple pie"), a typed event taxonomy (guidance cut, recall, rate hike…), and
+  finance-tuned stance/sentiment.
+- **Finds the non-obvious** — a market-residual **ripple graph** and a live **co-mention
+  graph** surface the supplier, competitor, or correlated name a headline never names.
+- **Shows the receipts** — every "news X → stock Y" claim is grounded in an **event study**
+  (abnormal return, t-stat, p-value), and every live call is logged *before* the outcome is
+  known, then scored against real prices (calibration included, losses shown).
+- **Knows what it doesn't know** — calibrated confidence with an **abstain** policy; it says
+  "uncertain" instead of guessing.
+- **Private by default** — fully local. Optional cloud LLM/price providers are opt-in.
+
+## Honest accuracy (the whole point)
+
+| Layer | What | Real number |
+|---|---|---|
+| Stance (hawkish/dovish) | our own model, trained on public data | **76.7%** accuracy; **86%** on confident calls (≥0.85, ~57% coverage) |
+| Directional price *prediction* | physically capped (~55–60% is the state of the art) | shown next to the realized outcome + calibration, never inflated |
+| Event-study evidence | real market data (yfinance + statsmodels) | e.g. NVDA post-FOMC abnormal return with t-stat / p-value and caveats |
+
+We do **not** claim to beat the market. Short-horizon direction is near-random by
+construction; overclaiming is the fastest way to lose a finance-literate reader. The
+honesty *is* the point.
+
+---
+
+## How it works
+
+```
+ live RSS wires  +  broadcast channels (OCR)
+        │   push-first ingest (conditional GET / adaptive polling / scene-change gate)
+        ▼
+ fast relevance gate (Aho-Corasick)  →  near-duplicate dedup (SimHash)
+        ▼
+ entity linking + disambiguation  →  typed event taxonomy
+        ▼
+ grounding: ripple graph + co-mention graph + historical correlation
+        ▼
+ Dempster-Shafer conviction fusion  (belief + uncertainty)
+        ▼
+ event study + calibrated prediction + ABSTAIN
+        ▼
+ FastAPI  ──(Server-Sent Events, push-on-change)──▶  Next.js war-room UI
+```
+
+The frontend always works on a **seeded golden path** (zero dependencies); when the API is
+up it serves live data and falls back silently if not — so the UI is never broken.
+
+---
+
+## Tech stack
+
+| Area | Choices | Why |
+|---|---|---|
+| **Frontend** | Next.js (App Router), TypeScript, Tailwind, Zustand | Fast, typed, small state footprint; SSR-ready |
+| **Backend** | Python, FastAPI, Uvicorn | Async, first-class ML ecosystem, tiny surface area |
+| **ML / NLP** | PyTorch + Transformers, sentence-transformers (MiniLM), FinBERT, VADER | Local inference, no API keys; finance-tuned models |
+| **Quant** | yfinance, NumPy, SciPy, statsmodels | Real market data + event-study statistics |
+| **Ingest** | feedparser (RSS), yt-dlp + PyAV + RapidOCR (channels) | Broad, free sources; broadcast text via OCR |
+| **Realtime** | Server-Sent Events; optional Finnhub WebSocket | Push-on-change UI; live prices when a key is present |
+
+Design decisions favor **local-first, keyless-by-default, and graceful degradation**: every
+external dependency is optional and the app stays useful without it.
+
+---
+
+## Repository layout
+
+```
+backend/
+  newsimpact/            core engine (importable package)
+    api.py               FastAPI app: endpoints + SSE stream + background watcher
+    ingest.py            push-first feed polling (conditional GET, adaptive cadence, WebSub)
+    fastgate.py          Aho-Corasick relevance gate + SimHash near-dup detection
+    linker.py            entity linking + ambiguity disambiguation
+    events.py            typed event taxonomy (guidance cut, recall, rate hike, …)
+    connect.py           text → affected stocks (first- and second-order, grounded)
+    ripple.py            market-residual correlation ("ripple") graph
+    comention.py         live-learned news co-mention relationship graph
+    fusion.py            Dempster-Shafer conviction + uncertainty fusion
+    event_study.py       abnormal return / CAR / t-stat / p-value
+    track_record.py      live prediction log + outcome scoring + calibration
+    watcher.py           adaptive calm/alert news watcher
+    stance.py / sentiment*.py / themes.py / embeddings.py   NLP layers
+    ... (see files for the rest)
+  scripts/               build_*, train_*, verify_*, and demo scripts
+  data/                  precomputed caches (universe, returns, profiles, graphs)
+  requirements*.txt
+
+web/
+  app/                   Next.js routes, layout, design tokens
+  components/            war-room UI (video wall, impact panel, signals, proof, charts)
+  lib/                   API clients, SSE stream, store, types
+
+docs (root):
+  ARCHITECTURE.md   system design + UX
+  DESIGN.md / DESIGN-DETAILS.md   design system, event-study math, state machines
+  ACCURACY.md       accuracy engineering + the abstain doctrine
+  FINDINGS.md       empirical results with honest caveats
+  DATASET.md        data sources + the capture "dataset clock"
+  RESEARCH-NOTES.md techniques + references
+  COSTS.md / DEPLOY.md / BUILD-LOG.md
+  RUNNING.md        launch reference
+```
+
+---
+
+## Getting started
+
+### Prerequisites
+- **Python 3.11+** and **Node.js 18+**
+
+### Frontend only (works standalone, no keys, no backend)
+```bash
+cd web
+npm install
+npm run dev            # http://localhost:3000
+```
+Runs entirely on the seeded golden path — the war-room, golden-path playback, and Signal
+Scanner examples all work with no backend.
+
+### Full stack (live engine)
+```bash
+# 1) Backend
+cd backend
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python -m pip install -r requirements-models.txt    # torch + transformers
+
+# 2) Build data + the stance model (weights are not committed — see note below)
+.venv/Scripts/python -m scripts.build_universe
+.venv/Scripts/python -m scripts.train_stance_binary
+.venv/Scripts/python -m scripts.generate_golden_path
+
+# 3) Run the API
+.venv/Scripts/python -m uvicorn newsimpact.api:app --port 8000
+```
+Point the frontend at it:
+```bash
+# web/.env.local
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+```
+Then `cd web && npm run dev`. See **[RUNNING.md](./RUNNING.md)** for the day-to-day commands.
+
+> **Model weights are not in the repo.** The fine-tuned stance models are ~300 MB each,
+> above GitHub's file limit, so they're git-ignored and regenerated by
+> `scripts.train_stance_binary` (uses the public *Trillion Dollar Words* dataset). The app
+> degrades gracefully without them.
+
+### Verify
+```bash
+cd backend
+.venv/Scripts/python -m scripts.verify_all      # exercises every module end-to-end
+```
+
+---
+
+## Status & roadmap
+
+**Built:** war-room UI + design system; push-first ingest; Aho-Corasick gate + dedup;
+entity linking with disambiguation; typed event taxonomy; ripple + co-mention graphs;
+Dempster-Shafer fusion; event study; live track record + calibration; adaptive watcher;
+FastAPI + SSE.
+
+**Exploring:** local LLM reasoning via Ollama (optional, private); live broadcast-audio
+transcription; broader source packs.
+
+---
+
+*Built as a portfolio and research project. Not investment advice.*

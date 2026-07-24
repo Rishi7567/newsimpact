@@ -1,0 +1,15 @@
+# Core analysis service (lightweight — no deep-learning deps).
+# Enough to run the event study, the API, and the Stage-0 capture logger.
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+statsmodels>=0.14
+yfinance>=0.2.40
+# API layer
+fastapi>=0.115
+uvicorn[standard]>=0.30
+# Stage-0 capture (ingestion)
+requests>=2.31
+feedparser>=6.0
+# Real-time prices (Finnhub WebSocket) — live when FINNHUB_API_KEY is set, else EOD fallback
+websocket-client>=1.7

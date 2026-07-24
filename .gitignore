@@ -1,0 +1,45 @@
+# ─── Python ─────────────────────────────────────────────
+backend/.venv/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# ─── Node / Next.js ─────────────────────────────────────
+web/node_modules/
+web/.next/
+web/out/
+web/build/
+*.tsbuildinfo
+next-env.d.ts
+
+# ─── Environment / secrets (never commit real values) ───
+.env
+.env.local
+.env.*.local
+web/.env.local
+
+# ─── Trained model weights (too large for git — 300 MB+ each) ─
+# Regenerate with: python -m scripts.train_stance_binary  (see README)
+backend/models/stance/
+backend/models/stance_binary/
+
+# ─── Runtime-generated state (per-user, recreated on run) ───
+backend/data/raw/
+backend/data/track_record.jsonl
+backend/data/track_outcomes.json
+backend/data/comention.json
+
+# ─── Personal strategy notes (kept local, not published) ───
+RESUME-STRATEGY.md
+MOAT.md
+
+# ─── OS / editor junk ───────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.idea/
+.vscode/

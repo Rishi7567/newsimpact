@@ -1,0 +1,10 @@
+# Normalize line endings across platforms
+* text=auto eol=lf
+
+# Binary assets — never normalize
+*.npz binary
+*.safetensors binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.svg text

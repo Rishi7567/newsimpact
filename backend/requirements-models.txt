@@ -1,0 +1,13 @@
+# Heavy NLP models (optional, large download ~1-2GB). Install when you want to run the
+# real hawkish/dovish + sentiment classifiers locally:  pip install -r requirements-models.txt
+torch>=2.5
+transformers>=4.44
+datasets>=2.20
+# FOMC-RoBERTa (hawkish/dovish, ACL 2023 "Trillion Dollar Words"): gtfintechlab/FOMC-RoBERTa
+# FinBERT (financial sentiment): ProsusAI/finbert
+
+# Connection layer (Phase A + B): entity linking + theme->company embeddings
+spacy>=3.7
+sentence-transformers>=3.0
+lxml>=5.0        # for reading the S&P 500 table from Wikipedia
+# after install: python -m spacy download en_core_web_sm
