@@ -39,7 +39,10 @@ export const SOURCES: Source[] = [
     id: "schwab",
     name: "Schwab Network",
     category: "finance",
-    youtubeChannelId: "UCqoSrYgusd8ZddtMoWhjHYA", // verified live + embeddable, 24/7 US markets
+    youtubeChannelId: "UCqoSrYgusd8ZddtMoWhjHYA",
+    // Schwab often disables third-party embedding → fall back to Reuters (24/7).
+    fallbackChannelId: "UChqUTb7kYRX8-EiaN3XFrSQ",
+    fallbackName: "Reuters",
     color: "#3aa0ff",
     credibility: 0.82,
   },

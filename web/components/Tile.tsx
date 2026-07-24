@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Source, TileState } from "@/lib/types";
 import type { WatchRead } from "@/lib/watch";
-import { isChannelLive } from "@/lib/liveStatus";
+import { getLiveStatus } from "@/lib/liveStatus";
 import YouTubePlayer from "./YouTubePlayer";
 
 const CATEGORY_LABEL: Record<Source["category"], string> = {
@@ -40,27 +40,41 @@ export default function Tile({ source, state, read, onClick }: Props) {
   const focused = state === "FOCUSED";
   const showEmbed = isPlaying && !embedFailed;
 
-  // Self-healing source: use the primary channel only when the backend confirms it's live,
-  // otherwise the 24/7 fallback (e.g. Yahoo Finance off-hours -> CNA).
-  const [primaryLive, setPrimaryLive] = useState<boolean | null>(null);
+  // Self-healing source. We embed the channel's CURRENT live video via the IFrame
+  // Player API (not a plain channel iframe) so an embedding-disabled stream reports
+  // a real onError — a plain iframe silently shows "video unavailable" and can't.
+  // On that error we switch to the configured fallback channel (e.g. Schwab -> Reuters,
+  // Yahoo Finance -> CNA); only if the fallback also fails do we drop to the poster.
+  const [usingFallback, setUsingFallback] = useState(false);
+  const [videoByChannel, setVideoByChannel] = useState<Record<string, string | null>>({});
+
+  const effectiveChannelId =
+    usingFallback && source.fallbackChannelId ? source.fallbackChannelId : source.youtubeChannelId;
+  const effectiveName =
+    usingFallback && source.fallbackName ? source.fallbackName : source.name;
+
+  // Resolve the effective channel's current live video id (backend). Enables the
+  // reliable IFrame-API path; without a backend we use the plain channel iframe.
   useEffect(() => {
-    if (!source.fallbackChannelId || !source.youtubeChannelId) return;
+    if (!effectiveChannelId || effectiveChannelId in videoByChannel) return;
     let stop = false;
-    const check = async () => {
-      const live = await isChannelLive(source.youtubeChannelId!);
-      if (!stop) setPrimaryLive(live);
-    };
-    check();
-    const id = setInterval(check, 300_000);
+    getLiveStatus(effectiveChannelId).then((s) => {
+      if (!stop) setVideoByChannel((prev) => ({ ...prev, [effectiveChannelId]: s?.video_id ?? null }));
+    });
     return () => {
       stop = true;
-      clearInterval(id);
     };
-  }, [source.fallbackChannelId, source.youtubeChannelId]);
+  }, [effectiveChannelId, videoByChannel]);
 
-  const useFallback = Boolean(source.fallbackChannelId) && primaryLive !== true;
-  const effectiveChannelId = useFallback ? source.fallbackChannelId : source.youtubeChannelId;
-  const effectiveName = useFallback ? source.fallbackName ?? source.name : source.name;
+  const liveVideoId = effectiveChannelId ? videoByChannel[effectiveChannelId] ?? undefined : undefined;
+
+  const handleEmbedError = () => {
+    if (!usingFallback && source.fallbackChannelId) {
+      setUsingFallback(true); // primary won't embed → try the fallback channel
+    } else {
+      setEmbedFailed(true); // fallback failed too → clean poster
+    }
+  };
 
   return (
     <button
@@ -81,14 +95,17 @@ export default function Tile({ source, state, read, onClick }: Props) {
         }}
       />
 
-      {/* Embedded player on top when playing */}
+      {/* Embedded player on top when playing. Prefer the resolved live video id
+          (IFrame API — detects embedding-disabled and triggers the fallback); if the
+          backend can't resolve one, fall back to the plain channel iframe. */}
       {showEmbed && (
         <div className="absolute inset-0">
           <YouTubePlayer
-            videoId={source.youtubeVideoId}
-            channelId={effectiveChannelId}
+            key={effectiveChannelId}
+            videoId={source.youtubeVideoId ?? liveVideoId}
+            channelId={liveVideoId ? undefined : effectiveChannelId}
             muted={!focused}
-            onError={() => setEmbedFailed(true)}
+            onError={handleEmbedError}
           />
           {/* click-catcher so the tile button stays clickable over the iframe */}
           {!focused && <div className="absolute inset-0" />}
