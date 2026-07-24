@@ -32,9 +32,19 @@ backend/data/track_record.jsonl
 backend/data/track_outcomes.json
 backend/data/comention.json
 
-# ─── Personal strategy notes (kept local, not published) ───
+# ─── Working notes / research / design drafts (kept local, not published) ───
 RESUME-STRATEGY.md
 MOAT.md
+ACCURACY.md
+ARCHITECTURE.md
+BUILD-LOG.md
+COSTS.md
+DATASET.md
+DEPLOY.md
+DESIGN.md
+DESIGN-DETAILS.md
+FINDINGS.md
+RESEARCH-NOTES.md
 
 # ─── OS / editor junk ───────────────────────────────────
 .DS_Store

@@ -5,7 +5,7 @@ const BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 /**
  * Load the golden path from the live API, falling back to the seeded copy.
- * The UI must NEVER look broken (RESUME-STRATEGY.md): no base URL, a timeout, a
+ * The UI must NEVER look broken: no base URL, a timeout, a
  * non-200, or any error → we silently return the bundled seed.
  */
 export async function loadGoldenPath(): Promise<{ data: GoldenPath; live: boolean }> {

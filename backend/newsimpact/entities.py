@@ -1,7 +1,7 @@
 """Minimal entity → ticker mapping + a tiny ripple graph for the demo universe.
 
 In production this becomes spaCy NER + a Wikidata/SEC ticker dictionary + the
-learned ripple graph (DESIGN-DETAILS.md §2). For the golden path we only need a
+learned ripple graph. For the golden path we only need a
 small, explicit, auditable map.
 """
 from __future__ import annotations

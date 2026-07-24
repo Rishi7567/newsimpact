@@ -1,4 +1,4 @@
-"""Stage-0 append-only capture (DATASET.md §1).
+"""Stage-0 append-only capture.
 
 The compounding-moat clock: capture raw items immutably from day one, before models or
 the DB exist. Pure stdlib — no dependencies, never blocks. Stage 1 (Postgres) is built
@@ -30,7 +30,7 @@ def append(source: str, kind: str, payload: dict, external_id: str | None = None
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
     raw_hash = hashlib.sha256(raw).hexdigest()
     rec = {
-        "captured_at": _utc_now(),  # when WE saw it (point-in-time anchor, DATASET.md §2)
+        "captured_at": _utc_now(),  # when WE saw it (point-in-time anchor)
         "source": source,
         "kind": kind,
         "external_id": external_id,

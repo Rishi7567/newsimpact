@@ -1,5 +1,5 @@
 // CCTV-style rotation: which tiles actually stream vs show a static poster.
-// Mirrors DESIGN-DETAILS.md §3. Keeping this pure makes it unit-testable.
+// Keeping this pure makes it unit-testable.
 
 import type { Source } from "./types";
 

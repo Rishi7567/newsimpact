@@ -1,4 +1,4 @@
-"""Placebo test for the cross-event FOMC result (FINDINGS.md §3).
+"""Placebo test for the cross-event FOMC result.
 
 Question: is the post-FOMC CAR distinguishable from a RANDOM 3-day window? If not, the
 "FOMC effect" is just the stock's general drift, not FOMC-specific.

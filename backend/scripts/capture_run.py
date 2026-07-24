@@ -1,4 +1,4 @@
-"""Run one Stage-0 capture pass (DATASET.md §7 day-1 checklist).
+"""Run one Stage-0 capture pass.
 
 Pulls GDELT + RSS + a yfinance price snapshot into data/raw/*.jsonl. Idempotent —
 safe to run on a schedule (cron / Task Scheduler / Prefect). Starts the moat clock.

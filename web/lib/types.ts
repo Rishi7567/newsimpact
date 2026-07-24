@@ -1,5 +1,5 @@
 // Core domain types for the war-room UI.
-// These mirror the backend contracts (DESIGN-DETAILS.md, DATASET.md) and the output of
+// These mirror the backend contracts and the output of
 // backend/scripts/generate_golden_path.py.
 
 export type TileState = "HIDDEN" | "THUMBNAIL" | "LIVE" | "FOCUSED";

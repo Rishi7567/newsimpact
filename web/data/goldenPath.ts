@@ -2,11 +2,11 @@ import type { GoldenPath } from "@/lib/types";
 import { POWELL_SOURCE_ID } from "./sources";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// GOLDEN PATH — the signature, always-works demo (RESUME-STRATEGY.md §3).
+// GOLDEN PATH — the signature, always-works demo.
 //
 // Showcased event: 2023-09-20 FOMC ("hawkish hold" / higher-for-longer).
 //
-// INTEGRITY (ACCURACY.md rule #1):
+// INTEGRITY:
 //   • The event-study numbers below (realizedPct, abnormalPct, pValue, tStat,
 //     significant, hit-rate, cleanest signal) are REAL — computed from yfinance via
 //     backend/scripts/generate_golden_path.py (market model vs SPY). See

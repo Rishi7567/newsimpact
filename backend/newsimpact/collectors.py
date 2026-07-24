@@ -1,7 +1,7 @@
 """Stage-0 collectors: pull from free sources and append to the raw log.
 
 Each collector is resilient — a failing source logs a warning and never breaks the run
-(robustness principle, ARCHITECTURE.md §7). All free, no API keys required.
+(robustness principle). All free, no API keys required.
 """
 from __future__ import annotations
 

@@ -24,7 +24,7 @@ HUB_MODEL = "gtfintechlab/FOMC-RoBERTa"  # gated; needs an HF token
 DEFAULT_MODEL = LOCAL_DIR if os.path.isdir(LOCAL_DIR) else HUB_MODEL
 LABEL_MAP = {0: "dovish", 1: "hawkish", 2: "neutral"}  # fallback if config lacks id2label
 
-# Abstain doctrine (ACCURACY.md §5): below this confidence the call is "uncertain".
+# Abstain doctrine: below this confidence the call is "uncertain".
 # 0.60 keeps coverage high; selective accuracy at higher bars is measured by
 # scripts/eval_abstain.py (e.g. ~86% @0.85, ~89% @0.90 for the binary head).
 ABSTAIN_THRESHOLD = 0.60

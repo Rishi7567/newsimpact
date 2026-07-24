@@ -1,6 +1,6 @@
 """Event-study engine (market model) — the 'genuine' core.
 
-Implements DESIGN-DETAILS.md §4 with real prices from yfinance:
+Market-model event study with real prices from yfinance:
   R_i = alpha + beta * R_m + eps   (estimated by OLS over the estimation window)
   AR_i,t  = R_i,t - (alpha + beta * R_m,t)
   CAR[a,b] = sum AR over the event window

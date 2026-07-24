@@ -4,8 +4,8 @@ A CCTV-style wall of live news channels that **reads the news and shows the mark
 impact**, with event-study receipts. This package is the front end (the "wow" surface).
 It runs **fully on the seeded golden path with zero API keys**.
 
-> See the design docs in the parent folder: `ARCHITECTURE.md`, `DESIGN-DETAILS.md`,
-> `ACCURACY.md`, `RESUME-STRATEGY.md`, `MOAT.md`, `DATASET.md`, `COSTS.md`.
+> See the root [`README.md`](../README.md) for the full project overview and the
+> [`DESIGN-SYSTEM.md`](./DESIGN-SYSTEM.md) for the UI token system.
 
 ## What's here
 - **Video wall** — auto-rotating grid of official YouTube live-news streams. Click a
@@ -30,8 +30,8 @@ npm run typecheck
 
 ## Integrity note
 Values in `data/goldenPath.ts` are **illustrative seed data for layout**. Before any
-result is presented as real, they are replaced with live-pipeline + event-study output
-(see `../ACCURACY.md`). Nothing fabricated ships as a live claim. Not investment advice.
+result is presented as real, they are replaced with live-pipeline + event-study output.
+Nothing fabricated ships as a live claim. Not investment advice.
 
 ## Structure
 ```

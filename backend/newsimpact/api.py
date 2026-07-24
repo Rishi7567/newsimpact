@@ -8,7 +8,7 @@ Endpoints:
   GET /event-study/{ticker}?date=YYYY-MM-DD → ad-hoc single-event study
 
 The UI treats this as an enhancement: if the API is down it falls back to its seeded
-golden path (RESUME-STRATEGY.md "never broken").
+golden path (never broken).
 """
 from __future__ import annotations
 
@@ -646,7 +646,7 @@ def history(ticker: str, period: str = "6mo") -> dict:
 
 @app.get("/cross-event-study")
 def cross_event_study() -> dict:
-    """Aggregated CAR across many FOMC events (see FINDINGS.md). Served from cache;
+    """Aggregated CAR across many FOMC events Served from cache;
     regenerate with `python -m scripts.cross_event_study`."""
     import json
     import os

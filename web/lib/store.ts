@@ -1,5 +1,5 @@
 // Central wall state machine (Zustand). Enforces the hard invariants from
-// DESIGN-DETAILS.md §3: <=1 audio, <=MAX_CONCURRENT_PLAYERS streaming,
+// State machine: <=1 audio, <=MAX_CONCURRENT_PLAYERS streaming,
 // non-live tiles render as cheap posters (no iframe mounted).
 
 import { create } from "zustand";

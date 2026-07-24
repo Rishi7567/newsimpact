@@ -1,6 +1,6 @@
 """Cross-event study: aggregate CAR across many real FOMC events (2022-2024).
 
-Single-event significance is weak by design (DESIGN-DETAILS.md §4). The defensible,
+Single-event significance is weak by design. The defensible,
 citable result comes from aggregating across events and conditioning on the actual policy
 action (a public fact, no NLP needed): hikes lean hawkish, cuts lean dovish.
 
