@@ -1,0 +1,91 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useWall } from "@/lib/store";
+import { getHealth, type Health } from "@/lib/health";
+import { POWELL_SOURCE_ID } from "@/data/sources";
+
+export default function Header() {
+  const demoActive = useWall((s) => s.demoActive);
+  const startDemo = useWall((s) => s.startDemo);
+  const stopDemo = useWall((s) => s.stopDemo);
+  const goldenPath = useWall((s) => s.goldenPath);
+
+  const [health, setHealth] = useState<Health | null>(null);
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      const h = await getHealth();
+      if (!stop) {
+        setHealth(h);
+        setChecked(true);
+      }
+    };
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => {
+      stop = true;
+      clearInterval(id);
+    };
+  }, []);
+  const statusColor = !checked
+    ? "bg-muted"
+    : !health
+      ? "bg-muted"
+      : health.status === "ok"
+        ? "bg-up"
+        : "bg-warn";
+  const statusLabel = !health ? "offline" : health.status === "ok" ? "systems ok" : "degraded";
+
+  return (
+    <header className="flex items-center justify-between gap-4 border-b border-edge px-4 py-2.5">
+      <div className="flex items-center gap-3">
+        <div className="flex h-7 w-7 items-center justify-center rounded bg-accent font-bold text-accentInk">
+          N
+        </div>
+        <div>
+          <h1 className="text-sm font-bold tracking-wide text-ink">
+            NewsImpact <span className="text-muted">· war-room</span>
+          </h1>
+          <p className="text-[10px] text-muted">
+            live news → meaning → market impact, with the receipts
+          </p>
+        </div>
+      </div>
+
+      <div className="hidden items-center gap-2 text-[11px] text-muted md:flex">
+        <span className="rounded bg-panel2 px-2 py-1">{goldenPath.title}</span>
+        <span className="rounded bg-panel2 px-2 py-1">{goldenPath.subtitle}</span>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <span
+          className="flex items-center gap-1.5 rounded bg-panel2 px-2 py-1 text-[10px] text-muted"
+          title={
+            health
+              ? Object.entries(health.components)
+                  .map(([k, v]) => `${k}: ${v}`)
+                  .join("\n")
+              : "backend offline (frontend-only mode)"
+          }
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${statusColor}`} />
+          {statusLabel}
+        </span>
+        <button
+          onClick={() => (demoActive ? stopDemo() : startDemo(POWELL_SOURCE_ID))}
+          aria-pressed={demoActive}
+          className={[
+            "rounded-md px-3 py-1.5 text-sm font-semibold transition-colors",
+            demoActive
+              ? "bg-down/15 text-down hover:bg-down/25"
+              : "bg-accent text-accentInk hover:bg-accent/85",
+          ].join(" ")}
+        >
+          {demoActive ? "■ Stop" : "▶ Play golden path"}
+        </button>
+      </div>
+    </header>
+  );
+}
