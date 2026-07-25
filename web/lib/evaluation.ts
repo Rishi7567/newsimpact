@@ -81,3 +81,8 @@ export async function getStorage(): Promise<Storage | null> {
     return null;
   }
 }
+
+/** Feature 8 — direct download URL for the signals export (null if no backend). */
+export function signalsExportUrl(format: "csv" | "json" = "csv"): string | null {
+  return BASE ? `${BASE}/signals/export?format=${format}` : null;
+}
