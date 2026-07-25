@@ -28,14 +28,42 @@ function guidance(r: WatchRead): string {
   return `${surprise} · ${stance}`;
 }
 
+// Where a signal came from + how it was captured — turns "trust me" into a receipt.
+function sourceBadge(r: WatchRead): { label: string; cls: string; title: string } {
+  const s = r.source || "";
+  if (s.startsWith("EDGAR"))
+    return { label: "SEC FILING", cls: "bg-accent/15 text-accent", title: "SEC EDGAR 8-K — a primary, legally-required filing" };
+  if (s.startsWith("GoogleNews"))
+    return { label: "NEWS", cls: "bg-edge text-muted", title: "Google News" };
+  if (s === "gdelt")
+    return { label: "GLOBAL", cls: "bg-edge text-muted", title: "GDELT global news database" };
+  if (r.kind === "channel")
+    return r.via === "asr"
+      ? { label: "🎙 HEARD ON-AIR", cls: "bg-down/15 text-down", title: "transcribed from spoken broadcast audio (ASR)" }
+      : { label: "ON-AIR", cls: "bg-down/15 text-down", title: "read from the on-screen banner (OCR)" };
+  return { label: "WIRE", cls: "bg-down/15 text-down", title: "newswire" };
+}
+
 function AlertCard({ r }: { r: WatchRead }) {
+  const badge = sourceBadge(r);
   return (
     <div className="animate-flash rounded-md border border-edge bg-panel2 p-2.5">
       <div className="mb-1 flex items-center gap-2">
-        <span className="rounded bg-down/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-down">
-          {r.kind === "channel" ? "ON-AIR" : "WIRE"}
+        <span
+          className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${badge.cls}`}
+          title={badge.title}
+        >
+          {badge.label}
         </span>
         <span className="text-[11px] font-semibold text-muted">{r.source}</span>
+        {r.body_fetched && (
+          <span
+            className="rounded bg-accent/15 px-1.5 py-0.5 text-[9px] font-bold text-accent"
+            title="Full article body was read and re-analyzed — not just the headline"
+          >
+            📄 full article
+          </span>
+        )}
         {r.corroborations && r.corroborations.length > 0 && (
           <span
             className="rounded bg-up/15 px-1.5 py-0.5 text-[9px] font-bold text-up"

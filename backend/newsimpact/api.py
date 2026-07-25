@@ -183,6 +183,7 @@ def _watch_loop():
                         r = w.process_text(sid, "channel", line)
                         if r is None:
                             continue
+                        r.via = "asr"  # spoken audio, not the on-screen banner
                         if r.status == "alert":
                             got_alert = True
                             poller.set_alert()

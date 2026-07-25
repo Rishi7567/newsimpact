@@ -92,6 +92,7 @@ class Read:
     events: list = field(default_factory=list)  # B2: typed events ("guidance_cut", ...)
     url: str = ""        # source article link (enables Tier-3 body fetch)
     body_fetched: bool = False  # Tier 3: full article body was read + re-tagged
+    via: str = ""        # capture method: "" (banner OCR / RSS) | "asr" (spoken audio)
 
 
 def _relevant(text: str) -> bool:

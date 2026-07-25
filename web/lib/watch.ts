@@ -21,6 +21,9 @@ export interface WatchRead {
   phase?: "fast" | "full"; // fast = gate hit shown instantly, full analysis follows
   corroborations?: string[]; // other outlets reporting the same story
   events?: { type: string; direction: number; severity: number; evidence?: string }[]; // typed events
+  url?: string; // source article link
+  body_fetched?: boolean; // Tier 3: full article body was read, not just the headline
+  via?: string; // "" = banner OCR / RSS, "asr" = transcribed spoken audio
 }
 
 export interface Convergence {
