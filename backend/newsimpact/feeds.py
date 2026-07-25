@@ -96,23 +96,82 @@ BROADCASTER_RELIABILITY = {
 }
 
 
-def default_feeds(tickers: list[str] | None = None) -> list[Feed]:
-    """The live reading-layer feed set: broadcasters + EDGAR + Google News."""
+# ── Extensibility: country packs + drop-in custom feeds (the "fork" surface) ──
+# Add a whole locale by dropping a pack here, or add individual feeds without touching
+# code at all via data/custom_feeds.json (see custom_feeds.example.json).
+COUNTRY_PACKS: dict[str, list[Feed]] = {
+    # US is the built-in default (broadcasters + EDGAR + Google News below).
+    # Example — add your own, e.g.:
+    #   "IN": [Feed("ET Markets", "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
+    #               reliability=0.7)],
+}
+
+_registered: list[Feed] = []  # feeds registered at runtime via register_feed()
+_CUSTOM_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "data", "custom_feeds.json")
+
+
+def register_feed(feed: Feed) -> None:
+    """Programmatically add a source (for forks/plugins). Idempotent by name."""
+    if all(f.name != feed.name for f in _registered):
+        _registered.append(feed)
+
+
+def load_custom_feeds() -> list[Feed]:
+    """User-supplied feeds from data/custom_feeds.json — a list of objects like
+    {"name": "...", "url": "...", "kind": "rss", "min_interval": 20, "reliability": 0.7}.
+    Add a local newspaper or a whole country in a few lines, no code change."""
+    import json
+
+    out: list[Feed] = []
+    try:
+        with open(_CUSTOM_PATH, encoding="utf-8") as f:
+            for spec in json.load(f):
+                if isinstance(spec, dict) and spec.get("name") and spec.get("url"):
+                    out.append(Feed(
+                        name=str(spec["name"]), url=str(spec["url"]),
+                        kind=str(spec.get("kind", "rss")),
+                        min_interval=float(spec.get("min_interval", 20.0)),
+                        reliability=float(spec.get("reliability", 0.65)),
+                        relevant_only=bool(spec.get("relevant_only", False)),
+                    ))
+    except FileNotFoundError:
+        pass
+    except Exception:  # noqa: BLE001 — a malformed custom file never breaks startup
+        pass
+    return out
+
+
+def default_feeds(tickers: list[str] | None = None, country: str | None = None) -> list[Feed]:
+    """The live reading-layer feed set: broadcasters + EDGAR + Google News, plus any
+    country pack (NEWSIMPACT_COUNTRY), custom feeds file, and registered feeds."""
     feeds: list[Feed] = []
     for name, url in BROADCASTER_FEEDS.items():
         feeds.append(Feed(name, url, kind="rss", min_interval=12.0,
                           reliability=BROADCASTER_RELIABILITY.get(name, 0.7)))
-    # EDGAR primary source — polite 60s floor, keep only in-universe filers.
     feeds.append(Feed("EDGAR 8-K", EDGAR_8K_URL, kind="edgar", agent=SEC_USER_AGENT,
                       min_interval=60.0, relevant_only=True, reliability=0.95))
-    # Google News breadth — topics + a default ticker basket (30s floor).
     for topic in GN_TOPICS:
         feeds.append(Feed(f"GoogleNews:{topic[:16]}", google_news_url(topic),
                           kind="rss", min_interval=30.0, reliability=0.6))
     for tk in (tickers or GN_DEFAULT_TICKERS):
         feeds.append(Feed(f"GoogleNews:{tk}", google_news_ticker_url(tk),
                           kind="rss", min_interval=30.0, reliability=0.6))
-    return feeds
+
+    country = country or os.getenv("NEWSIMPACT_COUNTRY")
+    if country and country.upper() in COUNTRY_PACKS:
+        feeds.extend(COUNTRY_PACKS[country.upper()])
+    feeds.extend(load_custom_feeds())
+    feeds.extend(_registered)
+
+    # de-dupe by name (first wins), so custom/pack feeds can't collide with defaults
+    seen: set[str] = set()
+    unique: list[Feed] = []
+    for f in feeds:
+        if f.name not in seen:
+            seen.add(f.name)
+            unique.append(f)
+    return unique
 
 
 # ── GDELT live pull (JSON, ~15-min cadence) ───────────────────────────────────

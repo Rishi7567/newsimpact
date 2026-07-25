@@ -1,0 +1,16 @@
+[
+  {
+    "name": "My Local Paper",
+    "url": "https://example.com/markets/rss",
+    "kind": "rss",
+    "min_interval": 20,
+    "reliability": 0.7
+  },
+  {
+    "name": "ET Markets (India)",
+    "url": "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
+    "kind": "rss",
+    "min_interval": 20,
+    "reliability": 0.7
+  }
+]
