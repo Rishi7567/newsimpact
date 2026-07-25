@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getEvaluation, getTrackRecord, type Evaluation, type TrackRecord } from "@/lib/evaluation";
+import {
+  getEvaluation,
+  getStorage,
+  getTrackRecord,
+  type Evaluation,
+  type Storage,
+  type TrackRecord,
+} from "@/lib/evaluation";
 import EmptyState from "./EmptyState";
 
 function pct(n?: number | null) {
@@ -20,11 +27,13 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 export default function EvaluationPanel() {
   const [ev, setEv] = useState<Evaluation | null>(null);
   const [tr, setTr] = useState<TrackRecord | null>(null);
+  const [storage, setStorage] = useState<Storage | null>(null);
   const [noApi, setNoApi] = useState(false);
 
   useEffect(() => {
     getEvaluation().then((e) => (e ? setEv(e) : setNoApi(true)));
     getTrackRecord().then(setTr);
+    getStorage().then(setStorage);
   }, []);
 
   if (noApi) {
@@ -135,6 +144,25 @@ export default function EvaluationPanel() {
             </span>
           )}
           <div className="mt-1 text-[10px] leading-snug text-muted/80">{tr.note}</div>
+        </Card>
+      )}
+
+      {/* Storage transparency — local, bounded, private */}
+      {storage && (
+        <Card title="Storage — local & bounded">
+          <div className="flex items-baseline gap-3">
+            <span>
+              app data <b>{storage.usage.runtime_human}</b>
+              <span className="text-muted"> (auto-capped)</span>
+            </span>
+            <span className="text-muted">models {storage.model_cache.human} · one-time</span>
+          </div>
+          <div className="mt-1 text-[10px] leading-snug text-muted/80">
+            Everything runs on your machine — nothing leaves it. Runtime data is capped at{" "}
+            {storage.retention.max_records.toLocaleString()} calls
+            {storage.retention.retention_days ? ` / ${storage.retention.retention_days} days` : ""}, so
+            it stays small no matter how long it runs.
+          </div>
         </Card>
       )}
 

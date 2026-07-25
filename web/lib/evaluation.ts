@@ -63,3 +63,21 @@ export async function getTrackRecord(): Promise<TrackRecord | null> {
     return null;
   }
 }
+
+/** Storage transparency — how much disk the app uses, and its retention policy. */
+export interface Storage {
+  usage: { runtime_human: string; static_human: string; total_human: string };
+  model_cache: { human: string; note: string };
+  retention: { max_records: number; retention_days: number | null; max_comention_pairs: number };
+}
+
+export async function getStorage(): Promise<Storage | null> {
+  if (!BASE) return null;
+  try {
+    const res = await fetch(`${BASE}/storage`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return (await res.json()) as Storage;
+  } catch {
+    return null;
+  }
+}
