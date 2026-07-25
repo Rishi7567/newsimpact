@@ -542,6 +542,7 @@ def watch_state() -> dict:
         synthesis = _synthesize(recent)
         alerts = [asdict(r) for r in recent]  # importance-ranked (#2d)
         reads = [asdict(r) for r in w.reads[-40:]][::-1]
+    _annotate_portfolio(alerts, reads, synthesis)
     return {
         "running": _watch_state["running"],
         "cycles": _watch_state["cycles"],
@@ -552,6 +553,43 @@ def watch_state() -> dict:
 
 
 _tr_evaluating = threading.Event()
+
+
+class PortfolioRequest(BaseModel):
+    tickers: list[str]
+
+
+@app.get("/schema")
+def schema_endpoint() -> dict:
+    """Feature 7 — the stable signal contract forks build on."""
+    from . import schema
+
+    return schema.SIGNAL_SCHEMA
+
+
+@app.get("/api")
+def api_catalog() -> dict:
+    """Onboarding for developers: the endpoints + how to extend sources."""
+    from . import schema
+
+    return schema.api_catalog()
+
+
+@app.get("/portfolio")
+def portfolio_get() -> dict:
+    """The user's holdings (local, private) + how many names are exposed to them."""
+    from . import portfolio
+
+    return {"tickers": portfolio.get(), **portfolio.stats()}
+
+
+@app.post("/portfolio")
+def portfolio_set(req: PortfolioRequest) -> dict:
+    """Replace holdings. Validated against the universe; stays on this machine."""
+    from . import portfolio
+
+    accepted = portfolio.set_tickers(req.tickers)
+    return {"tickers": accepted, **portfolio.stats()}
 
 
 @app.get("/storage")
@@ -569,6 +607,46 @@ def storage_clear() -> dict:
     from . import storage
 
     return storage.clear_runtime()
+
+
+@app.get("/brief")
+def brief_endpoint() -> dict:
+    """Feature 2 — the daily ritual: what's moving your holdings now (brief) + how your
+    recent calls turned out (scorecard). Portfolio-scoped when holdings are set."""
+    from . import brief as _brief
+
+    w = _watch_state.get("watcher")  # type: ignore
+    alerts: list[dict] = []
+    if w is not None:
+        with _watch_lock:
+            recent = sorted(w.alerts[-40:], key=lambda r: -getattr(r, "score", 0.0))[:30]
+            alerts = [asdict(r) for r in recent]
+        _annotate_portfolio(alerts, [], None)
+    return _brief.daily(alerts)
+
+
+@app.get("/signals/export")
+def signals_export(format: str = "json", scored_only: bool = False):
+    """Feature 8 — export decided calls + real outcomes for external backtesting.
+    ?format=json (default) or csv; ?scored_only=true for only resolved calls."""
+    from . import track_record
+
+    rows = track_record.export_rows(scored_only=scored_only)
+    if format.lower() == "csv":
+        import csv
+        import io
+
+        from fastapi.responses import Response
+
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=track_record.EXPORT_COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+        return Response(
+            content=buf.getvalue(), media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=newsimpact_signals.csv"},
+        )
+    return {"schema": track_record.EXPORT_COLUMNS, "count": len(rows), "rows": rows}
 
 
 @app.get("/track-record")
@@ -683,6 +761,34 @@ def quotes(tickers: str = "SPY,QQQ,DIA,XLE,SMH,XLK,XLF,KRE,GLD,USO,TLT,UUP,NVDA,
     return {"quotes": out, "live": realtime.active()}
 
 
+def _annotate_portfolio(alerts: list[dict], reads: list[dict], synthesis: dict | None) -> None:
+    """Feature 1 — tag every affected stock / convergence row 'held' or 'related' to the
+    user's portfolio. No holdings set -> a no-op, so it costs nothing by default."""
+    from . import portfolio
+
+    if not portfolio.has_holdings():
+        return
+
+    def tag(items: list[dict]) -> None:
+        for it in items:
+            hit = None
+            for a in it.get("affected", []) or []:
+                c = portfolio.classify(a.get("ticker", ""))
+                if c:
+                    a["portfolio"] = c
+                    hit = "held" if (c == "held" or hit == "held") else "related"
+            if hit:
+                it["portfolio_hit"] = hit
+
+    tag(alerts)
+    tag(reads)
+    if synthesis:
+        for cv in synthesis.get("convergence", []) or []:
+            c = portfolio.classify(cv.get("ticker", ""))
+            if c:
+                cv["portfolio"] = c
+
+
 def _stream_payload() -> dict:
     w = _watch_state.get("watcher")  # type: ignore
     q = quotes()["quotes"]
@@ -694,6 +800,7 @@ def _stream_payload() -> dict:
         synthesis = _synthesize(recent)
         alerts = [asdict(r) for r in recent]  # importance-ranked (#2d)
         reads = [asdict(r) for r in w.reads[-40:]][::-1]
+    _annotate_portfolio(alerts, reads, synthesis)
     return {"running": _watch_state["running"], "cycles": _watch_state["cycles"],
             "synthesis": synthesis, "alerts": alerts, "reads": reads, "quotes": q}
 
