@@ -17,7 +17,9 @@ _DATA = os.path.join(_BACKEND, "data")
 _MODELS = os.path.join(_BACKEND, "models")
 
 # Files the live app writes and that grow with use (bounded, but user-clearable).
+# portfolio.json is user holdings — private, kept out of git and out of "clear".
 _RUNTIME_FILES = ("track_record.jsonl", "track_outcomes.json", "comention.json")
+_PRIVATE_FILES = ("portfolio.json",)
 _RUNTIME_DIRS = ("raw",)
 
 
@@ -64,11 +66,16 @@ def usage() -> dict:
                 kind = "runtime" if name in _RUNTIME_DIRS else "static"
             else:
                 b = _size(full)
-                kind = "runtime" if name in _RUNTIME_FILES else "static"
+                if name in _PRIVATE_FILES:
+                    kind = "private"
+                elif name in _RUNTIME_FILES:
+                    kind = "runtime"
+                else:
+                    kind = "static"
             files.append({"name": name, "bytes": b, "human": _human(b), "kind": kind})
             if kind == "runtime":
                 runtime += b
-            else:
+            elif kind == "static":
                 static += b
     return {
         "data_dir": _DATA,
