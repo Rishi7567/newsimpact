@@ -46,6 +46,58 @@ honesty *is* the point.
 
 ---
 
+## Features
+
+Everything runs **locally, key-free, and privacy-first** — external APIs are optional
+enhancements, and the app degrades gracefully without any of them.
+
+### Reading — a 4-tier pipeline that scales from a laptop to a server
+
+| Feature | What it does |
+|---|---|
+| **Multi-source ingestion** | Broadcaster RSS, **SEC EDGAR 8-K** (primary filings), **Google News** (per-ticker/topic), **GDELT** (global), live **TV via OCR**, and optional **audio via ASR** |
+| **Push-first detection** | Conditional-GET polling (HTTP 304) + WebSub support — cheap enough to poll often, ~0s where push is available |
+| **UCB1 bandit scheduler** | Attention flows to sources actually producing news; quiet ones stay sampled (provable regret bound) |
+| **Relevance gate + dedup** | One-pass Aho-Corasick gate (~0.05 ms) + SimHash near-duplicate detection (turns dups into corroboration) |
+| **Tier-3 depth** | On escalation only: async article-body fetch (reads the whole story, not the headline) + optional local-LLM reasoning |
+
+### Understanding — meaning, not just keywords
+
+| Feature | What it does |
+|---|---|
+| **Entity linking + disambiguation** | "Apple" the company vs. "apple pie" — resolves tickers using context |
+| **Typed event taxonomy** | ~28 market-moving event types (guidance cut, recall, rate hike, M&A…) with direction + severity |
+| **Stance & sentiment** | Own-trained hawkish/dovish model (76.7% acc) + FinBERT + VADER ensemble |
+
+### Grounding — which stocks move, including the non-obvious ones
+
+| Feature | What it does |
+|---|---|
+| **Ripple graph** | Market-residual correlation surfaces suppliers/competitors/correlated names filings never mention |
+| **Co-mention graph** | Learns live which companies the news keeps pairing — a compounding, non-back-fillable asset |
+| **Lead-lag + abnormal volume** | Flags names that front-run the tape or show unusual positioning |
+| **Dempster-Shafer fusion** | Combines reliability-weighted evidence into a conviction **and** an uncertainty |
+
+### Honesty — the proof layer
+
+| Feature | What it does |
+|---|---|
+| **Event study** | Every "news → stock" claim backed by abnormal return, t-stat, and p-value on real prices |
+| **Live track record** | Every call logged *before* the outcome, scored against real prices, with calibration — losses shown |
+| **Abstention** | Says "uncertain" instead of guessing when the evidence is weak |
+
+### Performance, UI & operations
+
+| Feature | What it does |
+|---|---|
+| **Event-driven push (SSE)** | UI updates the instant new data lands; direction-aware price flashing |
+| **War-room UI** | Video wall + impact panel + signal scanner + live signals + proof panel + golden-path demo |
+| **Real-time prices** | Finnhub WebSocket when a key is set, end-of-day fallback otherwise |
+| **Bounded storage** | Runtime data auto-capped with configurable retention; disk-usage transparency + one-call reset |
+| **Graceful degradation** | Missing key/model/feed never breaks the app — it downgrades and keeps working |
+
+---
+
 ## How it works
 
 ```
