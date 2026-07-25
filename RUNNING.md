@@ -83,6 +83,22 @@ $env:NEWSIMPACT_ASR_MODEL = "base.en"      # tiny.en (laptop) | base.en | small.
 $env:NEWSIMPACT_SEC_UA = "MyApp/1.0 (you@example.com)"
 ```
 
+### Storage & retention (safe to run 24/7)
+
+The app keeps its footprint tiny — runtime data is bounded and everything stays local.
+
+- `GET /storage` — how much disk it uses (runtime vs static vs one-time model cache) + retention policy.
+- `POST /storage/clear` — reset runtime state (prediction log, co-mention graph, scrape cache); never touches build artifacts or model weights.
+
+```powershell
+$env:NEWSIMPACT_MAX_RECORDS = "5000"          # cap on the prediction log (min 100)
+$env:NEWSIMPACT_RETENTION_DAYS = "90"         # also drop calls older than N days (0 = off)
+$env:NEWSIMPACT_MAX_COMENTION_PAIRS = "20000" # cap on the co-mention graph
+```
+
+The ML model weights (~1 GB) download once to your OS cache (`~/.cache/huggingface`), shared
+across runs — that's the largest disk use, and it never grows per-run.
+
 ---
 
 ## Stop

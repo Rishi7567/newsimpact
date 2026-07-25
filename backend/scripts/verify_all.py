@@ -123,6 +123,44 @@ def main() -> None:
         return f"poller feeds={len(p.feeds)}, asr_active={asr.available()}"
     check("reading tiers (article/asr/poller)", reading_tiers)
 
+    def storage_retention():
+        import json as _json
+        import os as _os
+        import tempfile as _tmp
+        import time as _time
+
+        from newsimpact import storage, track_record as tr
+        # usage split + model-cache report must not raise
+        u = storage.usage()
+        assert set(("runtime_bytes", "static_bytes", "total_bytes")) <= set(u)
+        assert isinstance(storage.report()["retention"]["max_records"], int)
+        # the leak fix: trimming records prunes orphaned outcomes
+        rec = _os.path.join(_tmp.gettempdir(), "verify_tr.jsonl")
+        out = _os.path.join(_tmp.gettempdir(), "verify_tr_out.json")
+        for p in (rec, out):
+            if _os.path.exists(p):
+                _os.remove(p)
+        _os.environ["NEWSIMPACT_MAX_RECORDS"] = "100"
+        tr._reset_for_tests(rec, out)
+        now = _time.time()
+        with open(rec, "w") as f:
+            for i in range(150):
+                f.write(_json.dumps({"id": f"v{i}", "ts": now, "date": "d", "ticker": "NVDA",
+                                     "direction": "up", "confidence": 0.6}) + "\n")
+        with open(out, "w") as f:
+            _json.dump({f"v{i}": {"correct": True} for i in range(150)}, f)
+        tr._trim_locked()
+        recs, outs = tr._load_records(), tr._load_outcomes()
+        assert len(recs) == 100 and len(outs) == 100 and set(outs) == {r["id"] for r in recs}
+        tr.clear()
+        _os.environ.pop("NEWSIMPACT_MAX_RECORDS", None)
+        # restore live paths
+        backend = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+        tr._reset_for_tests(_os.path.join(backend, "data", "track_record.jsonl"),
+                            _os.path.join(backend, "data", "track_outcomes.json"))
+        return f"runtime={u['runtime_human']}, no orphan-outcome leak"
+    check("storage retention (no leak)", storage_retention)
+
     def comention():
         import os
         import tempfile
