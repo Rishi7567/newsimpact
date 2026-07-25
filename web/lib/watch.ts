@@ -6,6 +6,7 @@ export interface WatchAffected {
   direction: "up" | "down" | "uncertain";
   confidence: number;
   basis?: string;
+  portfolio?: "held" | "related"; // held = you own it; related = indirect exposure
 }
 
 export interface WatchRead {
@@ -24,6 +25,7 @@ export interface WatchRead {
   url?: string; // source article link
   body_fetched?: boolean; // Tier 3: full article body was read, not just the headline
   via?: string; // "" = banner OCR / RSS, "asr" = transcribed spoken audio
+  portfolio_hit?: "held" | "related"; // this alert touches your holdings (directly/indirectly)
 }
 
 export interface Convergence {
@@ -32,6 +34,7 @@ export interface Convergence {
   sources: number;
   conviction?: number; // Dempster-Shafer belief (0..1)
   uncertainty?: number;
+  portfolio?: "held" | "related";
 }
 
 export interface Synthesis {

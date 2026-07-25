@@ -5,6 +5,7 @@ import {
   getEvaluation,
   getStorage,
   getTrackRecord,
+  signalsExportUrl,
   type Evaluation,
   type Storage,
   type TrackRecord,
@@ -164,6 +165,17 @@ export default function EvaluationPanel() {
             it stays small no matter how long it runs.
           </div>
         </Card>
+      )}
+
+      {signalsExportUrl() && (
+        <a
+          href={signalsExportUrl("csv") ?? undefined}
+          download
+          className="rounded-md border border-edge bg-panel2 px-2.5 py-1.5 text-center text-[11px] font-semibold text-accent transition-colors hover:bg-edge"
+          title="Download every logged call + its real outcome — verify the engine in your own backtests"
+        >
+          ⬇ Export signals (CSV) — for your own backtests
+        </a>
       )}
 
       <p className="mt-auto pt-2 text-[10px] leading-snug text-muted/70">

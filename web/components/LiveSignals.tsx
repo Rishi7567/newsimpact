@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWall } from "@/lib/store";
 import type { WatchRead } from "@/lib/watch";
+import { getBrief, type DailyBrief } from "@/lib/brief";
 import ConvictionMeter from "./ConvictionMeter";
 import { SkeletonCard } from "./Skeleton";
 import EmptyState from "./EmptyState";
@@ -47,7 +48,15 @@ function sourceBadge(r: WatchRead): { label: string; cls: string; title: string 
 function AlertCard({ r }: { r: WatchRead }) {
   const badge = sourceBadge(r);
   return (
-    <div className="animate-flash rounded-md border border-edge bg-panel2 p-2.5">
+    <div
+      className={`animate-flash rounded-md border bg-panel2 p-2.5 ${
+        r.portfolio_hit === "held"
+          ? "border-edge border-l-2 border-l-accent"
+          : r.portfolio_hit === "related"
+            ? "border-edge border-l-2 border-l-accent/40"
+            : "border-edge"
+      }`}
+    >
       <div className="mb-1 flex items-center gap-2">
         <span
           className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${badge.cls}`}
@@ -55,6 +64,20 @@ function AlertCard({ r }: { r: WatchRead }) {
         >
           {badge.label}
         </span>
+        {r.portfolio_hit && (
+          <span
+            className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+              r.portfolio_hit === "held" ? "bg-accent/20 text-accent" : "bg-accent/10 text-accent/80"
+            }`}
+            title={
+              r.portfolio_hit === "held"
+                ? "Directly affects a stock you hold"
+                : "Affects a stock connected to your holdings (indirect exposure)"
+            }
+          >
+            📌 {r.portfolio_hit === "held" ? "your portfolio" : "portfolio-linked"}
+          </span>
+        )}
         <span className="text-[11px] font-semibold text-muted">{r.source}</span>
         {r.body_fetched && (
           <span
@@ -100,9 +123,27 @@ function AlertCard({ r }: { r: WatchRead }) {
       {r.affected.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {r.affected.map((a) => (
-            <span key={a.ticker} className="rounded bg-bg px-1.5 py-0.5 font-mono text-[12px]">
+            <span
+              key={a.ticker}
+              className={`rounded px-1.5 py-0.5 font-mono text-[12px] ${
+                a.portfolio === "held"
+                  ? "bg-accent/15 ring-1 ring-accent/40"
+                  : a.portfolio === "related"
+                    ? "bg-bg ring-1 ring-accent/20"
+                    : "bg-bg"
+              }`}
+              title={
+                a.portfolio === "held"
+                  ? "You hold this"
+                  : a.portfolio === "related"
+                    ? "Connected to your holdings (indirect exposure)"
+                    : undefined
+              }
+            >
               <span className="text-ink">{a.ticker}</span>{" "}
               <span className={color(a.direction)}>{arrow(a.direction)}</span>
+              {a.portfolio === "held" && <span className="text-accent"> ●</span>}
+              {a.portfolio === "related" && <span className="text-accent/60"> ○</span>}
             </span>
           ))}
         </div>
@@ -126,6 +167,20 @@ export default function LiveSignals() {
   const removeTicker = useWall((s) => s.removeTicker);
   const toggleWatchlistOnly = useWall((s) => s.toggleWatchlistOnly);
   const [tickerInput, setTickerInput] = useState("");
+
+  // Feature 2: the closed-loop daily ritual — refreshed on mount, then every minute,
+  // and again whenever the portfolio (watchlist) changes so it re-scopes to your names.
+  const [brief, setBrief] = useState<DailyBrief | null>(null);
+  useEffect(() => {
+    let stop = false;
+    const load = () => getBrief().then((b) => !stop && setBrief(b));
+    load();
+    const id = setInterval(load, 60_000);
+    return () => {
+      stop = true;
+      clearInterval(id);
+    };
+  }, [watchlist]);
 
   if (noApi) {
     return (
@@ -158,6 +213,48 @@ export default function LiveSignals() {
         </h2>
         <span className="text-[11px] text-muted">cycle {state?.cycles ?? 0}</span>
       </div>
+
+      {/* Feature 2: daily ritual — what's moving your world + how your calls did */}
+      {brief && (brief.brief.count > 0 || brief.scorecard.scored > 0) && (
+        <div className="rounded-md border border-accent/30 bg-panel2 p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-accent">
+              ☀ Daily brief
+            </span>
+            {brief.scorecard.scored > 0 && brief.scorecard.hit_rate != null && (
+              <span
+                className={`font-mono text-[11px] ${brief.scorecard.hit_rate >= 0.5 ? "text-up" : "text-down"}`}
+                title="How your recent calls actually turned out (real prices, losses included)"
+              >
+                {brief.scorecard.hits}/{brief.scorecard.scored} correct
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-[12px] text-ink">{brief.brief.headline}</p>
+          {brief.brief.lines.length > 0 && (
+            <ul className="mt-1 flex flex-col gap-0.5">
+              {brief.brief.lines.slice(0, 4).map((l, i) => (
+                <li key={i} className="font-mono text-[11px] text-muted">
+                  {l}
+                </li>
+              ))}
+            </ul>
+          )}
+          {brief.scorecard.recent.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {brief.scorecard.recent.slice(0, 6).map((r, i) => (
+                <span
+                  key={`${r.ticker}-${i}`}
+                  className={`rounded bg-bg px-1.5 py-0.5 font-mono text-[10px] ${r.correct ? "text-up" : "text-down"}`}
+                  title={`${r.date} · called ${r.direction} · realized ${r.realized_pct != null ? (r.realized_pct > 0 ? "+" : "") + r.realized_pct.toFixed(2) + "%" : "—"}`}
+                >
+                  {r.ticker} {r.correct ? "✓" : "✗"}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Watchlist (#10) */}
       <div className="rounded-md border border-edge bg-panel2 p-2">

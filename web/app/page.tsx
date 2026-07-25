@@ -14,6 +14,7 @@ import { loadGoldenPath } from "@/lib/api";
 import { openStream } from "@/lib/stream";
 import { alertPing } from "@/lib/sound";
 import { loadWatchlist } from "@/lib/watchlist";
+import { setPortfolio } from "@/lib/portfolio";
 import { ROTATION_INTERVAL_MS } from "@/lib/rotation";
 import { SOURCES, INITIAL_LIVE } from "@/data/sources";
 
@@ -33,6 +34,7 @@ export default function Home() {
   const setWatch = useWall((s) => s.setWatch);
   const setQuotes = useWall((s) => s.setQuotes);
   const setWatchlist = useWall((s) => s.setWatchlist);
+  const watchlist = useWall((s) => s.watchlist);
   const setTranscriptIndex = useWall((s) => s.setTranscriptIndex);
   const setRevealedImpacts = useWall((s) => s.setRevealedImpacts);
 
@@ -45,6 +47,12 @@ export default function Home() {
   useEffect(() => {
     setWatchlist(loadWatchlist());
   }, [setWatchlist]);
+
+  // Feature 1: keep the backend portfolio in sync with the tracked tickers, so live
+  // alerts get tagged held/related. Holdings stay on the machine (localhost call).
+  useEffect(() => {
+    setPortfolio(watchlist);
+  }, [watchlist]);
 
   // Try the live API; silently fall back to the seeded golden path.
   useEffect(() => {
