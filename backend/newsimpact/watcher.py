@@ -9,6 +9,7 @@ Decoupling display from analysis is what makes 'all sources at once' affordable.
 """
 from __future__ import annotations
 
+import os
 import re
 import threading
 import time
@@ -55,11 +56,22 @@ SOURCE_RELIABILITY = {
     "aljazeera": 0.80, "dw-news": 0.82, "france24": 0.80,
     "CNBC": 0.82, "MarketWatch": 0.75, "Investing.com": 0.68,
     "Yahoo Finance": 0.78, "WSJ Markets": 0.90,
+    "gdelt": 0.62, "websub": 0.75,
 }
 
 
 def reliability(source: str) -> float:
+    if source.startswith("EDGAR"):
+        return 0.95  # SEC filings — a primary, legally-required source
+    if source.startswith("GoogleNews"):
+        return 0.62  # aggregator breadth; corroboration matters more than any one hit
     return SOURCE_RELIABILITY.get(source, 0.65)
+
+
+def _article_enabled() -> bool:
+    """Tier-3 article-body fetch on escalation. On by default (only runs on alerts);
+    set NEWSIMPACT_ARTICLE_FETCH=0 to disable on constrained machines."""
+    return os.getenv("NEWSIMPACT_ARTICLE_FETCH", "1") != "0"
 
 
 @dataclass
@@ -78,6 +90,8 @@ class Read:
     key: str = ""        # normalized dedup key
     phase: str = "full"  # Leg 5: 'fast' = gate result shown instantly, 'full' = analyzed
     events: list = field(default_factory=list)  # B2: typed events ("guidance_cut", ...)
+    url: str = ""        # source article link (enables Tier-3 body fetch)
+    body_fetched: bool = False  # Tier 3: full article body was read + re-tagged
 
 
 def _relevant(text: str) -> bool:
@@ -118,6 +132,7 @@ class Watcher:
         self._dups = NearDupIndex()            # Leg 2: exact + SimHash near-dup detection
         self._by_key: dict[str, Read] = {}     # dedup key -> original Read (for corroboration)
         self._proc_lock = threading.Lock()     # RSS thread + OCR sweep thread share state
+        self._enrich_sem = threading.BoundedSemaphore(4)  # cap concurrent Tier-3 fetches
 
     def _changed(self) -> None:
         if self._on_change is not None:
@@ -148,14 +163,50 @@ class Watcher:
             live = {rd.key for rd in self.reads} | {rd.key for rd in self.alerts}
             self._by_key = {k: v for k, v in self._by_key.items() if k in live}
 
-    def process_text(self, source: str, kind: str, text: str) -> Read | None:
+    def _spawn_article_enrich(self, r: Read, text: str, url: str) -> None:
+        """Tier 3, async: fetch the article body off-thread, re-tag events on the
+        fuller text, and merge into the read in place. Semaphore-capped so an alert
+        burst can't spawn unbounded fetches; the network happens OUTSIDE the lock."""
+        if not self._enrich_sem.acquire(blocking=False):
+            return  # at capacity — degrade to headline-only analysis
+
+        def _run():
+            try:
+                from . import article
+                from . import events as _events
+
+                body = article.fetch_body(url)  # network — outside any lock
+                if not body:
+                    return
+                new_events = _events.tag(f"{text}. {body[:2000]}")
+                with self._proc_lock:
+                    merged = {e["type"]: e for e in r.events}
+                    for e in new_events:
+                        if e["type"] not in merged or e["severity"] > merged[e["type"]]["severity"]:
+                            merged[e["type"]] = e
+                    r.events = sorted(merged.values(), key=lambda e: -e["severity"])[:4]
+                    r.body_fetched = True
+                self._changed()
+            except Exception:
+                pass
+            finally:
+                self._enrich_sem.release()
+
+        threading.Thread(target=_run, daemon=True).start()
+
+    def process_text(self, source: str, kind: str, text: str, url: str = "",
+                     relevant_only: bool = False) -> Read | None:
         """Serialized: the RSS loop thread and the OCR sweep thread both land here;
         the lock keeps dedup/reads/alerts consistent. Analysis is fast (warm ~65ms),
-        so serializing it costs little — the slow network I/O stays parallel."""
-        with self._proc_lock:
-            return self._process_text_locked(source, kind, text)
+        so serializing it costs little — the slow network I/O stays parallel.
 
-    def _process_text_locked(self, source: str, kind: str, text: str) -> Read | None:
+        `url` enables the Tier-3 body fetch on escalation; `relevant_only` drops reads
+        that don't hit the universe (used for high-volume EDGAR filings)."""
+        with self._proc_lock:
+            return self._process_text_locked(source, kind, text, url, relevant_only)
+
+    def _process_text_locked(self, source: str, kind: str, text: str, url: str = "",
+                             relevant_only: bool = False) -> Read | None:
         from . import fastgate
 
         key = self._norm(text)
@@ -177,7 +228,9 @@ class Watcher:
 
         g = fastgate.gate().check(text)  # Leg 2: one-pass Aho-Corasick gate (~microseconds)
         if not g.relevant:  # CALM — nothing market-relevant, no expensive work
-            r = Read(source, kind, text, ts, "calm", key=key)
+            if relevant_only:  # e.g. EDGAR: an 8-K by a company we don't track is pure noise
+                return None
+            r = Read(source, kind, text, ts, "calm", key=key, url=url)
             self.reads.append(r)
             self._register(r)
             self._changed()
@@ -196,7 +249,8 @@ class Watcher:
              "basis": "matched in headline; analyzing..."}
             for t in g.tickers[:4]
         ]
-        r = Read(source, kind, text, ts, "calm", affected=fast_affected, key=key, phase="fast")
+        r = Read(source, kind, text, ts, "calm", affected=fast_affected, key=key,
+                 phase="fast", url=url)
         self.reads.append(r)
         self._register(r)
         self._changed()
@@ -245,6 +299,13 @@ class Watcher:
         r.phase = "full"
 
         if status == "alert":
+            # Tier 3: on escalation only, fetch the article body and re-tag events on
+            # the fuller text — headlines summarize, but the numbers/mechanisms that
+            # move a stock live in the body. Runs OFF the scheduler thread (a network
+            # fetch of seconds must never block Tier-0 polling) and enriches in place.
+            if url and _article_enabled():
+                self._spawn_article_enrich(r, text, url)
+
             from . import trader_brain
             if trader_brain.available():
                 r.brain = trader_brain.reason(text, _brain_context(c))

@@ -57,38 +57,91 @@ def _wait_change(last_seen: int, timeout: float) -> int:
 
 
 def _watch_loop():
-    """Leg 1 loop: per-feed conditional-GET scheduling on a 1s tick (not one global
-    ~20s sleep). Unchanged feeds answer HTTP 304 in ~0.3s, so frequent polling is
-    cheap; an alert drops every cadence from calm to fast for a window."""
+    """Tier-0/1 loop on a 1s tick. A UCB1 bandit (ingest.FeedPoller) allocates each
+    tick's poll budget to the feeds most likely to be productive; unchanged feeds
+    answer HTTP 304 in ~0.3s, so frequent polling stays cheap. An alert shrinks every
+    feed's floor so the whole layer speeds up when news is breaking. GDELT (world
+    breadth) is pulled on its own ~15-min cadence off the hot path."""
+    from . import asr
+    from .bandit import UCB1
+    from .feeds import default_feeds, fetch_gdelt
     from .ingest import FeedPoller
-    from .watcher import DEFAULT_CHANNELS, DEFAULT_WEBSITES, Watcher
+    from .watcher import DEFAULT_CHANNELS, Watcher
+
+    ASR_SWEEP_INTERVAL = 25.0   # transcribe one channel at most this often (heavy tier)
+    ASR_WINDOW_S = 20.0         # seconds of audio per ASR pass
 
     w = Watcher(on_change=_notify_change)
-    poller = FeedPoller(DEFAULT_WEBSITES)
+    poller = FeedPoller(default_feeds())
+    channel_bandit = UCB1()     # allocates OCR/ASR attention across channels
+    for sid in DEFAULT_CHANNELS:
+        channel_bandit.register(sid)
     _watch_state["watcher"] = w  # type: ignore
     _watch_state["poller"] = poller  # type: ignore
+    _watch_state["channel_bandit"] = channel_bandit  # type: ignore
     last_channel_sweep = 0.0
+    last_gdelt = 0.0
+    last_asr = 0.0
     cycle = 0
+    feed_in_flight: set[str] = set()  # feeds currently being polled (atomic add/discard)
+
+    def _poll_feed(nm: str):
+        """Poll one feed + process its items OFF the scheduler thread, then credit the
+        bandit. Different feeds run in parallel; process_text is lock-serialized, so
+        landing is safe. The scheduler tick stays responsive (no network on it)."""
+        try:
+            feed = poller.feeds[nm]
+            got_alert = got_relevant = False
+            for title, link in poller.poll(nm):
+                if not _watch_state["running"]:
+                    break
+                r = w.process_text(nm, "website", title, url=link,
+                                   relevant_only=feed.relevant_only)
+                if r is None:
+                    continue
+                if r.status == "alert":
+                    got_alert = True
+                    poller.set_alert()  # something is happening — speed everything up
+                elif r.affected:
+                    got_relevant = True
+            poller.report(nm, 1.0 if got_alert else (0.3 if got_relevant else 0.0))
+        except Exception:
+            pass
+        finally:
+            feed_in_flight.discard(nm)
+
     while _watch_state["running"]:
         now = time.time()
         polled = False
 
-        # websites: only the feeds that are due (per-feed cadence, cheap 304s)
-        for name, _url in poller.due(now):
-            if not _watch_state["running"]:
-                break
+        # Tier 0: the bandit picks which eligible feeds to spend this tick's budget on;
+        # each is polled in its own worker so slow I/O never stalls the 1s scheduler.
+        for name in poller.select_to_poll(now):
+            if name in feed_in_flight:
+                continue
+            feed_in_flight.add(name)
             polled = True
-            try:
-                for title in poller.poll(name):
-                    r = w.process_text(name, "website", title)
-                    if r is not None and r.status == "alert":
-                        poller.set_alert()  # something is happening — speed everything up
-            except Exception:
-                pass
+            threading.Thread(target=_poll_feed, args=(name,), daemon=True).start()
+
+        # GDELT world/geopolitics breadth — its own slow cadence, off the hot path.
+        if now - last_gdelt >= 900.0:
+            last_gdelt = now
+            polled = True
+
+            def _gdelt():
+                try:
+                    for title, link in fetch_gdelt():
+                        w.process_text("gdelt", "website", title, url=link)
+                except Exception:
+                    pass
+
+            threading.Thread(target=_gdelt, daemon=True).start()
 
         # channels: OCR sweep in its OWN thread — grabbing 6 stream frames costs
         # seconds of network I/O and must never block the 5s alert-mode RSS cadence.
         # (Watcher.process_text is lock-serialized, so concurrent land is safe.)
+        # Each channel's OCR yield credits the channel bandit, so the expensive ASR
+        # budget below flows to whichever stream is actually saying something.
         if (now - last_channel_sweep >= poller.channel_interval()
                 and not _watch_state.get("channel_sweeping")):
             last_channel_sweep = now
@@ -101,13 +154,50 @@ def _watch_loop():
                         if not _watch_state["running"]:
                             break
                         try:
-                            w.read_channel(sid, cid)
+                            reads = w.read_channel(sid, cid)
+                            reward = (1.0 if any(r.status == "alert" for r in reads)
+                                      else 0.3 if any(r.affected for r in reads) else 0.0)
+                            channel_bandit.update(sid, reward)
                         except Exception:
                             pass
                 finally:
                     _watch_state["channel_sweeping"] = False
 
             threading.Thread(target=_sweep, daemon=True).start()
+
+        # Tier 3 — ASR ("listen, don't just look"). Opt-in heavy tier: transcribe ONE
+        # channel per cycle (the bandit's pick), never all six. Off by default.
+        if (asr.available() and now - last_asr >= ASR_SWEEP_INTERVAL
+                and not _watch_state.get("asr_running")):
+            last_asr = now
+            polled = True
+            _watch_state["asr_running"] = True
+            pick = channel_bandit.select(list(DEFAULT_CHANNELS.keys()), 1)
+            asr_sid = pick[0] if pick else None
+
+            def _asr(sid: str):
+                try:
+                    cid = DEFAULT_CHANNELS[sid]
+                    got_alert = got_relevant = False
+                    for line in asr.transcribe_channel(cid, seconds=ASR_WINDOW_S):
+                        r = w.process_text(sid, "channel", line)
+                        if r is None:
+                            continue
+                        if r.status == "alert":
+                            got_alert = True
+                            poller.set_alert()
+                        elif r.affected:
+                            got_relevant = True
+                    channel_bandit.update(sid, 1.0 if got_alert else (0.5 if got_relevant else 0.0))
+                except Exception:
+                    pass
+                finally:
+                    _watch_state["asr_running"] = False
+
+            if asr_sid:
+                threading.Thread(target=_asr, args=(asr_sid,), daemon=True).start()
+            else:
+                _watch_state["asr_running"] = False
 
         if polled:
             cycle += 1
@@ -215,6 +305,17 @@ def health() -> dict:
     if poller is not None:
         components["ingest"] = poller.stats()
     components["warmup"] = _warmup_state
+
+    # Reading-layer tiers (0: cheap detection, 1: gate/dedup, 2: analysis, 3: heavy).
+    from . import article, asr
+    from .watcher import _article_enabled
+
+    ch_bandit = _watch_state.get("channel_bandit")  # type: ignore
+    components["reading_layer"] = {
+        "tier3_article_fetch": {"enabled": _article_enabled(), "extractor": article.available()},
+        "tier3_asr": asr.status(),
+        "channel_attention": ch_bandit.stats() if ch_bandit is not None else None,
+    }
     core_ok = components["returns_cache"] and components["ripple_graph"]
     return {"status": "ok" if core_ok else "degraded", "components": components}
 
@@ -415,10 +516,10 @@ async def websub_receive(request: Request) -> dict:
 def websub_subscribe() -> dict:
     """Try to subscribe every configured feed at its advertised hub. Needs a public
     WEBSUB_CALLBACK_BASE; without one this reports 'disabled' (fast-poll still covers us)."""
+    from .feeds import default_feeds
     from .ingest import try_subscribe_all
-    from .watcher import DEFAULT_WEBSITES
 
-    return {"results": try_subscribe_all(DEFAULT_WEBSITES)}
+    return {"results": try_subscribe_all({f.name: f.url for f in default_feeds()})}
 
 
 @app.get("/watch/state")

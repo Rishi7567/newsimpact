@@ -25,10 +25,13 @@ import time
 import urllib.parse
 import urllib.request
 
-CALM_INTERVAL = 15.0    # s between polls per feed when nothing is happening
-ALERT_INTERVAL = 5.0    # s between polls per feed after a recent alert
-ALERT_WINDOW = 180.0    # s to stay in alert cadence after the last alert
+from .bandit import UCB1
+from .feeds import Feed, default_feeds, normalize_edgar_title
+
+ALERT_WINDOW = 180.0          # s to stay in alert cadence after the last alert
+ALERT_FLOOR_SCALE = 0.4       # alert shrinks each feed's politeness floor
 FAIL_BACKOFF_MAX = 300.0
+FEED_BUDGET_PER_TICK = 3      # max feeds the bandit polls per scheduler tick
 
 # Channel (OCR) sweep cadence — OCR is heavier than a conditional GET.
 CHANNEL_CALM_INTERVAL = 40.0
@@ -36,15 +39,24 @@ CHANNEL_ALERT_INTERVAL = 20.0
 
 
 class FeedPoller:
-    """Per-feed conditional-GET scheduler with adaptive calm/alert cadence."""
+    """Conditional-GET feed scheduler whose attention is allocated by a UCB1 bandit.
 
-    def __init__(self, feeds: dict[str, str]) -> None:
+    Each feed is an arm. Every tick the bandit picks the top-`budget` *eligible*
+    feeds (past their politeness floor) to poll; feeds that keep yielding alerts earn
+    more attention while UCB1's exploration term keeps quiet feeds sampled. An alert
+    shrinks every feed's floor so the whole layer speeds up when news is breaking.
+    """
+
+    def __init__(self, feeds: list[Feed] | None = None, bandit: UCB1 | None = None) -> None:
         now = time.time()
-        self.feeds = dict(feeds)
+        self.feeds: dict[str, Feed] = {f.name: f for f in (feeds if feeds is not None else default_feeds())}
+        self.bandit = bandit or UCB1()
+        for name in self.feeds:
+            self.bandit.register(name)
         self._state: dict[str, dict] = {
-            name: {"etag": None, "modified": None, "next_due": now, "fails": 0,
+            name: {"etag": None, "modified": None, "last_poll": 0.0, "fails": 0,
                    "last_status": None, "last_poll_ms": None, "last_new": 0}
-            for name in feeds
+            for name in self.feeds
         }
         self._alert_until = 0.0
         self._lock = threading.Lock()
@@ -57,48 +69,81 @@ class FeedPoller:
     def in_alert(self) -> bool:
         return time.time() < self._alert_until
 
-    def interval(self) -> float:
-        return ALERT_INTERVAL if self.in_alert() else CALM_INTERVAL
+    def _floor(self, feed: Feed) -> float:
+        return feed.min_interval * (ALERT_FLOOR_SCALE if self.in_alert() else 1.0)
 
     def channel_interval(self) -> float:
         return CHANNEL_ALERT_INTERVAL if self.in_alert() else CHANNEL_CALM_INTERVAL
 
-    # ── scheduling ───────────────────────────────────────────────────────────
-    def due(self, now: float | None = None) -> list[tuple[str, str]]:
+    # ── bandit scheduling ─────────────────────────────────────────────────────
+    def eligible(self, now: float | None = None) -> list[str]:
         now = now or time.time()
-        return [(n, self.feeds[n]) for n, s in self._state.items() if s["next_due"] <= now]
+        return [n for n, s in self._state.items()
+                if now - s["last_poll"] >= self._floor(self.feeds[n])]
+
+    def select_to_poll(self, now: float | None = None, budget: int = FEED_BUDGET_PER_TICK) -> list[str]:
+        """The bandit's choice of which eligible feeds to spend this tick's budget on."""
+        elig = self.eligible(now)
+        return self.bandit.select(elig, budget) if elig else []
+
+    def report(self, name: str, reward: float) -> None:
+        """Credit a feed for what its last poll produced (drives future attention)."""
+        self.bandit.update(name, reward)
 
     # ── polling ──────────────────────────────────────────────────────────────
-    def poll(self, name: str) -> list[str]:
-        """Fetch one feed with conditional GET. Returns NEW entry titles (empty on 304)."""
+    def poll(self, name: str) -> list[tuple[str, str]]:
+        """Fetch one feed with conditional GET. Returns NEW (title, link) pairs
+        (empty on 304). EDGAR titles are normalized into readable headlines."""
         import feedparser
 
-        url = self.feeds[name]
+        feed = self.feeds[name]
         s = self._state[name]
+        s["last_poll"] = time.time()
         t0 = time.perf_counter()
         try:
-            d = feedparser.parse(url, etag=s["etag"], modified=s["modified"],
-                                 agent="NewsImpact/0.1 (+adaptive-watcher)")
-            status = getattr(d, "status", None)
-            s["last_status"] = status
-            s["last_poll_ms"] = round((time.perf_counter() - t0) * 1000, 1)
-            if status == 304:  # unchanged — the cheap path
+            if feed.kind == "edgar":
+                # SEC 403s feedparser's own request; fetch bytes via requests (proper
+                # UA + Accept-Encoding), then parse. SEC sends no-cache, so no 304 path.
+                import requests
+
+                resp = requests.get(feed.url, timeout=15,
+                                    headers={"User-Agent": feed.agent, "Accept-Encoding": "gzip, deflate"})
+                s["last_status"] = resp.status_code
+                s["last_poll_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+                if resp.status_code != 200:
+                    s["fails"] += 1
+                    s["last_poll"] = time.time() + min(FAIL_BACKOFF_MAX, self._floor(feed) * (2 ** s["fails"]))
+                    return []
+                d = feedparser.parse(resp.content)
                 s["fails"] = 0
-                s["next_due"] = time.time() + self.interval()
-                s["last_new"] = 0
-                return []
-            # 200 (or servers that ignore conditionals): remember validators
-            s["etag"] = getattr(d, "etag", None)
-            s["modified"] = getattr(d, "modified", None)
-            s["fails"] = 0
-            s["next_due"] = time.time() + self.interval()
-            titles = [e.get("title", "") for e in d.entries[:10] if e.get("title")]
-            s["last_new"] = len(titles)
-            return titles
+            else:
+                d = feedparser.parse(feed.url, etag=s["etag"], modified=s["modified"], agent=feed.agent)
+                status = getattr(d, "status", None)
+                s["last_status"] = status
+                s["last_poll_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+                if status == 304:  # unchanged — the cheap path
+                    s["fails"] = 0
+                    s["last_new"] = 0
+                    return []
+                s["etag"] = getattr(d, "etag", None)
+                s["modified"] = getattr(d, "modified", None)
+                s["fails"] = 0
+            out: list[tuple[str, str]] = []
+            for e in d.entries[:12]:
+                title = e.get("title", "")
+                if not title:
+                    continue
+                if feed.kind == "edgar":
+                    title = normalize_edgar_title(title) or ""
+                    if not title:
+                        continue
+                out.append((title, e.get("link", "") or ""))
+            s["last_new"] = len(out)
+            return out
         except Exception:  # noqa: BLE001 — network problems back off, never crash
             s["fails"] += 1
-            backoff = min(FAIL_BACKOFF_MAX, self.interval() * (2 ** s["fails"]))
-            s["next_due"] = time.time() + backoff
+            backoff = min(FAIL_BACKOFF_MAX, self._floor(feed) * (2 ** s["fails"]))
+            s["last_poll"] = time.time() + backoff  # push next eligibility out
             s["last_status"] = "error"
             s["last_poll_ms"] = round((time.perf_counter() - t0) * 1000, 1)
             return []
@@ -107,9 +152,11 @@ class FeedPoller:
     def stats(self) -> dict:
         return {
             "mode": "alert" if self.in_alert() else "calm",
-            "interval_s": self.interval(),
+            "feed_budget_per_tick": FEED_BUDGET_PER_TICK,
+            "bandit": self.bandit.stats(),
             "feeds": {
-                n: {"status": s["last_status"], "poll_ms": s["last_poll_ms"],
+                n: {"kind": self.feeds[n].kind, "status": s["last_status"],
+                    "poll_ms": s["last_poll_ms"],
                     "conditional": s["etag"] is not None or s["modified"] is not None}
                 for n, s in self._state.items()
             },
