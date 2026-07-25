@@ -8,8 +8,10 @@ yfinance>=0.2.40
 # API layer
 fastapi>=0.115
 uvicorn[standard]>=0.30
-# Stage-0 capture (ingestion)
+# Stage-0 capture (ingestion) + live reading layer (EDGAR / Google News / GDELT)
 requests>=2.31
 feedparser>=6.0
+# Tier-3 article-body extraction on escalation (optional; degrades to a stdlib fallback)
+trafilatura>=1.8
 # Real-time prices (Finnhub WebSocket) — live when FINNHUB_API_KEY is set, else EOD fallback
 websocket-client>=1.7

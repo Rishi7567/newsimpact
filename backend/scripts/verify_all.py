@@ -90,6 +90,39 @@ def main() -> None:
         return f"tagged {t[0]['type']} dir={d} conf={conf}"
     check("events (taxonomy)", events)
 
+    def reading_sources():
+        from newsimpact import feeds
+        assert feeds.normalize_edgar_title("8-K - ACME CORP (0001234567) (Filer)") \
+            == "ACME CORP filed an 8-K (material corporate event)"
+        assert "news.google.com" in feeds.google_news_ticker_url("NVDA")
+        df = feeds.default_feeds()
+        assert any(f.kind == "edgar" for f in df) and any(f.name.startswith("GoogleNews") for f in df)
+        return f"{len(df)} live feeds (EDGAR + Google News + broadcasters)"
+    check("reading sources (EDGAR/GoogleNews)", reading_sources)
+
+    def bandit():
+        from newsimpact.bandit import UCB1
+        b = UCB1()
+        for a in ("x", "y", "z"):
+            b.register(a)
+        assert set(b.select(["x", "y", "z"], 3)) == {"x", "y", "z"}  # explore unplayed first
+        for _ in range(15):
+            b.update("x", 1.0); b.update("y", 0.1); b.update("z", 0.0)
+        assert b.select(["x", "y", "z"], 1)[0] == "x"  # exploit the winner
+        return f"total_pulls={b.stats()['total_pulls']}"
+    check("bandit (UCB1)", bandit)
+
+    def reading_tiers():
+        from newsimpact import article, asr
+        from newsimpact.ingest import FeedPoller
+        assert isinstance(article.available(), bool)
+        assert asr.status()["active"] is False or asr.enabled()  # off unless opted in
+        p = FeedPoller()  # builds default feeds + registers them in its bandit
+        assert len(p.feeds) > 5 and p.bandit is not None
+        assert callable(p.select_to_poll)
+        return f"poller feeds={len(p.feeds)}, asr_active={asr.available()}"
+    check("reading tiers (article/asr/poller)", reading_tiers)
+
     def comention():
         import os
         import tempfile

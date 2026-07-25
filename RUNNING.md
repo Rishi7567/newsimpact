@@ -58,6 +58,33 @@ $env:FINNHUB_API_KEY = "<your_free_key>"  # finnhub.io/register (free real-time 
 
 ---
 
+## Reading-layer tiers (laptop-friendly by default)
+
+The watcher reads news in tiers so it stays cheap on a laptop and scales up on bigger
+machines. All key-free.
+
+| Tier | What runs | Default |
+|---|---|---|
+| 0 | RSS 304 polls, EDGAR 8-K, Google News, GDELT, banner hashes — bandit-scheduled | on |
+| 1 | Aho-Corasick relevance gate + dedup | on |
+| 2 | entities, events, grounding, fusion | on |
+| 3 | article-body fetch on escalation, ASR (audio→text), LLM brain | see below |
+
+Optional controls (env vars):
+```powershell
+# Tier 3 — article-body fetch on escalation (on by default; only runs on alerts)
+$env:NEWSIMPACT_ARTICLE_FETCH = "0"        # set 0 to disable on constrained machines
+
+# Tier 3 — ASR "listen, don't just look" (OFF by default; heavy, keeps a CPU core busy)
+$env:NEWSIMPACT_ASR = "1"                  # enable live-audio transcription
+$env:NEWSIMPACT_ASR_MODEL = "base.en"      # tiny.en (laptop) | base.en | small.en (bigger box)
+
+# SEC EDGAR requires a contact User-Agent; the default works, override for heavy use
+$env:NEWSIMPACT_SEC_UA = "MyApp/1.0 (you@example.com)"
+```
+
+---
+
 ## Stop
 
 Press **Ctrl + C** in each terminal.
