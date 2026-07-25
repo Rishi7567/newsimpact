@@ -22,13 +22,20 @@ import time
 
 _PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                      "data", "comention.json")
-_MAX_PAIRS = 20000
+_DEFAULT_MAX_PAIRS = 20000
 _SAVE_EVERY = 20          # persist after this many updates (and on demand)
 _MIN_COUNT = 2            # a pair must be seen twice before it counts as a link
 
 _lock = threading.Lock()
 _pairs: dict[str, dict] | None = None   # "A|B" (sorted) -> {"n": int, "ts": float}
 _dirty = 0
+
+
+def _max_pairs() -> int:
+    try:
+        return max(1000, int(os.getenv("NEWSIMPACT_MAX_COMENTION_PAIRS", _DEFAULT_MAX_PAIRS)))
+    except ValueError:
+        return _DEFAULT_MAX_PAIRS
 
 
 def _load() -> dict[str, dict]:
@@ -76,9 +83,10 @@ def record(tickers: list[str], ts: float | None = None) -> int:
                     e["n"] += 1
                     e["ts"] = ts
                 n += 1
-        if len(pairs) > _MAX_PAIRS:  # bound memory/disk: drop weakest, oldest pairs
+        cap = _max_pairs()
+        if len(pairs) > cap:  # bound memory/disk: drop weakest, oldest pairs
             keep = sorted(pairs.items(), key=lambda kv: (-kv[1]["n"], -kv[1]["ts"]))
-            _pairs_new = dict(keep[: _MAX_PAIRS // 2])
+            _pairs_new = dict(keep[: cap // 2])
             pairs.clear()
             pairs.update(_pairs_new)
         _dirty += n
@@ -115,7 +123,24 @@ def stats() -> dict:
     with _lock:
         pairs = _load()
         strong = sum(1 for e in pairs.values() if e["n"] >= _MIN_COUNT)
-    return {"pairs": len(pairs), "strong_links": strong}
+    return {"pairs": len(pairs), "strong_links": strong, "max_pairs": _max_pairs()}
+
+
+def clear() -> int:
+    """Delete the persisted graph and reset in-memory state. Returns bytes freed."""
+    global _pairs, _dirty
+    freed = 0
+    with _lock:
+        try:
+            freed = os.path.getsize(_PATH)
+            os.remove(_PATH)
+        except FileNotFoundError:
+            pass
+        except Exception:  # noqa: BLE001
+            pass
+        _pairs = {}
+        _dirty = 0
+    return freed
 
 
 def _reset_for_tests(path: str) -> None:

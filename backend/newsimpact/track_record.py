@@ -23,12 +23,31 @@ import time
 _DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 _REC = os.path.join(_DIR, "track_record.jsonl")
 _OUT = os.path.join(_DIR, "track_outcomes.json")
-_MAX_RECORDS = 5000
 _MIN_AGE_S = 3 * 86400          # wait >= 3 calendar days before scoring (2 trading days)
 _HORIZON_TRADING_DAYS = 2
 
+# Retention (keeps the app safe to run 24/7). Both env-overridable.
+_DEFAULT_MAX_RECORDS = 5000
+_DEFAULT_RETENTION_DAYS = 0      # 0 = age-based retention off (count cap still applies)
+_appends_since_trim = 0
+_TRIM_EVERY = 50                 # amortize the O(n) trim over many cheap appends
+
 _lock = threading.Lock()
 _seen_keys: set[str] = set()     # per-process dedup: one (date,ticker,direction) per day
+
+
+def _max_records() -> int:
+    try:
+        return max(100, int(os.getenv("NEWSIMPACT_MAX_RECORDS", _DEFAULT_MAX_RECORDS)))
+    except ValueError:
+        return _DEFAULT_MAX_RECORDS
+
+
+def _retention_days() -> int:
+    try:
+        return max(0, int(os.getenv("NEWSIMPACT_RETENTION_DAYS", _DEFAULT_RETENTION_DAYS)))
+    except ValueError:
+        return _DEFAULT_RETENTION_DAYS
 
 
 def _load_outcomes() -> dict:
@@ -101,20 +120,46 @@ def record_signals(affected: list[dict], source: str, text: str, ts: float | Non
                 f.write("\n".join(lines) + "\n")
         except Exception:  # noqa: BLE001 — logging must never break the pipeline
             return 0
-        _trim_locked()
+        global _appends_since_trim
+        _appends_since_trim += len(lines)
+        if _appends_since_trim >= _TRIM_EVERY:
+            _appends_since_trim = 0
+            _trim_locked()
     return len(lines)
 
 
 def _trim_locked() -> None:
-    """Keep the log bounded (rewrite keeping the newest _MAX_RECORDS)."""
+    """Enforce retention AND prune the outcomes file to match — the fix for the
+    orphaned-outcome leak (trimming records used to leave their outcomes behind,
+    so track_outcomes.json grew forever). Records are dropped by age (optional) and
+    by count cap; outcomes are then pruned to exactly the retained record ids."""
     try:
         recs = _load_records()
-        if len(recs) > _MAX_RECORDS:
-            keep = recs[-_MAX_RECORDS:]
+        now = time.time()
+        changed = False
+
+        rd = _retention_days()
+        if rd > 0 and recs and recs[0].get("ts", now) < now - rd * 86400:
+            cutoff = now - rd * 86400
+            recs = [r for r in recs if r.get("ts", 0) >= cutoff]
+            changed = True
+
+        maxr = _max_records()
+        if len(recs) > maxr:
+            recs = recs[-maxr:]
+            changed = True
+
+        if changed:
             tmp = _REC + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                f.write("\n".join(json.dumps(r) for r in keep) + "\n")
+                f.write("\n".join(json.dumps(r) for r in recs) + ("\n" if recs else ""))
             os.replace(tmp, _REC)
+            # prune orphaned outcomes so the outcomes file can never grow unbounded
+            keep_ids = {r["id"] for r in recs}
+            outcomes = _load_outcomes()
+            pruned = {k: v for k, v in outcomes.items() if k in keep_ids}
+            if len(pruned) != len(outcomes):
+                _save_outcomes(pruned)
     except Exception:  # noqa: BLE001
         pass
 
@@ -158,6 +203,7 @@ def evaluate_pending(max_eval: int = 12) -> int:
             merged = _load_outcomes()
             merged.update(outcomes)
             _save_outcomes(merged)
+            _trim_locked()  # apply retention + prune orphans on evaluation cycles too
     return done
 
 
@@ -194,8 +240,31 @@ def summary() -> dict:
     }
 
 
+def clear() -> int:
+    """Delete the log + outcomes and reset in-memory state. Returns bytes freed."""
+    global _seen_keys, _appends_since_trim
+    freed = 0
+    with _lock:
+        for p in (_REC, _OUT):
+            try:
+                freed += os.path.getsize(p)
+                os.remove(p)
+            except FileNotFoundError:
+                pass
+            except Exception:  # noqa: BLE001
+                pass
+        _seen_keys = set()
+        _appends_since_trim = 0
+    return freed
+
+
+def retention_config() -> dict:
+    return {"max_records": _max_records(), "retention_days": _retention_days() or None}
+
+
 def _reset_for_tests(rec_path: str, out_path: str) -> None:
-    global _REC, _OUT, _seen_keys
+    global _REC, _OUT, _seen_keys, _appends_since_trim
     with _lock:
         _REC, _OUT = rec_path, out_path
         _seen_keys = set()
+        _appends_since_trim = 0
