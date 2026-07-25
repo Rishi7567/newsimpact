@@ -96,6 +96,20 @@ enhancements, and the app degrades gracefully without any of them.
 | **Bounded storage** | Runtime data auto-capped with configurable retention; disk-usage transparency + one-call reset |
 | **Graceful degradation** | Missing key/model/feed never breaks the app — it downgrades and keeps working |
 
+### Personal & daily — the reasons to open it every day
+
+| Feature | What it does |
+|---|---|
+| **Portfolio-aware impact** | Load your holdings (local, private); every alert is tagged **held** or **related** — the indirect, graph-connected hits competitors ignore (your airline when oil spikes) |
+| **Closed-loop daily ritual** | A morning **brief** ("what's moving your holdings") + an evening **scorecard** ("recent calls: 4/6 correct") — the honest feedback loop no incumbent offers |
+
+### Built to fork & extend
+
+| Feature | What it does |
+|---|---|
+| **Developer surface** | Stable signal **schema** (`/schema`), an endpoint **catalog** (`/api`) + OpenAPI (`/docs`), and drop-in sources — add a feed or a country in a few lines via `custom_feeds.json`, `NEWSIMPACT_COUNTRY`, or `register_feed()` |
+| **Signal export / backtest** | Export every decided call + its real outcome as CSV/JSON (`/signals/export`) to validate the engine in your own backtests |
+
 ---
 
 ## How it works

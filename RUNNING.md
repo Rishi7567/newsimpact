@@ -99,6 +99,20 @@ $env:NEWSIMPACT_MAX_COMENTION_PAIRS = "20000" # cap on the co-mention graph
 The ML model weights (~1 GB) download once to your OS cache (`~/.cache/huggingface`), shared
 across runs — that's the largest disk use, and it never grows per-run.
 
+### Personal & developer features
+
+- **Portfolio:** the tickers you track (the Watchlist) sync to the backend so every alert is
+  tagged **held** or **related** (indirect exposure). Holdings stay local. API: `GET/POST /portfolio`.
+- **Daily brief + scorecard:** `GET /brief` — what's moving your holdings + how recent calls did.
+- **Developer surface:** `GET /schema` (signal contract), `GET /api` (endpoint catalog), `/docs`
+  (interactive OpenAPI). Add sources without touching code:
+  ```powershell
+  # copy backend/data/custom_feeds.example.json -> custom_feeds.json and edit
+  $env:NEWSIMPACT_COUNTRY = "IN"   # if you add a pack to feeds.COUNTRY_PACKS
+  ```
+- **Signal export (backtesting):** `GET /signals/export?format=csv` or
+  `.venv/Scripts/python -m scripts.export_signals` — every logged call + its real outcome.
+
 ---
 
 ## Stop

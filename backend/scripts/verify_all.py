@@ -123,6 +123,56 @@ def main() -> None:
         return f"poller feeds={len(p.feeds)}, asr_active={asr.available()}"
     check("reading tiers (article/asr/poller)", reading_tiers)
 
+    def portfolio_impact():
+        import os as _os
+        import tempfile as _tmp
+
+        from newsimpact import portfolio
+        tmp = _os.path.join(_tmp.gettempdir(), "verify_pf.json")
+        if _os.path.exists(tmp):
+            _os.remove(tmp)
+        portfolio._reset_for_tests(tmp)
+        acc = portfolio.set_tickers(["nvda", "AAPL", "NOTREAL"])  # validated + uppercased
+        assert set(acc) == {"NVDA", "AAPL"} and portfolio.classify("NVDA") == "held"
+        exp = portfolio._exposure_map()
+        related = [t for t, v in exp.items() if v == "related"]
+        assert len(related) > 0 and all(portfolio.classify(t) == "related" for t in related)
+        _os.remove(tmp)
+        backend = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+        portfolio._reset_for_tests(_os.path.join(backend, "data", "portfolio.json"))
+        return f"held=2, related={len(related)} (indirect exposure)"
+    check("portfolio-aware impact", portfolio_impact)
+
+    def daily_brief():
+        from newsimpact import brief
+        alerts = [{"score": 0.9, "text": "Nvidia cuts guidance",
+                   "affected": [{"ticker": "NVDA", "direction": "down", "confidence": 0.7}]}]
+        b = brief.brief(alerts)
+        assert b["count"] == 1 and "NVDA" in b["lines"][0]
+        sc = brief.scorecard()
+        assert set(("scored", "hits", "hit_rate", "headline")) <= set(sc)
+        d = brief.daily(alerts)
+        assert "brief" in d and "scorecard" in d
+        return f"brief={b['count']} item, scorecard scored={sc['scored']}"
+    check("daily brief + scorecard", daily_brief)
+
+    def dev_surface():
+        from newsimpact import feeds, schema, track_record
+        # signal schema + api catalog
+        assert schema.SIGNAL_SCHEMA.get("version") and "read" in schema.SIGNAL_SCHEMA
+        paths = [e["path"] for e in schema.api_catalog()["endpoints"]]
+        assert "/stream" in paths and "/signals/export" in paths
+        # pluggable sources: register + dedupe
+        n0 = len(feeds.default_feeds())
+        feeds.register_feed(feeds.Feed("VerifyFeed", "https://example.com/rss"))
+        assert "VerifyFeed" in [f.name for f in feeds.default_feeds()]
+        feeds._registered.clear()
+        # export rows (Feature 8)
+        rows = track_record.export_rows()
+        assert isinstance(rows, list) and set(track_record.EXPORT_COLUMNS)
+        return f"schema v{schema.SIGNAL_SCHEMA['version']}, {len(paths)} endpoints, export rows={len(rows)}"
+    check("dev surface + export", dev_surface)
+
     def storage_retention():
         import json as _json
         import os as _os
