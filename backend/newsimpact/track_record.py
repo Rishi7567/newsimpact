@@ -240,6 +240,41 @@ def summary() -> dict:
     }
 
 
+def records_with_outcomes() -> list[tuple[dict, dict | None]]:
+    """Every logged call paired with its outcome (None if not yet scored). Used by
+    the daily brief/scorecard to close the loop honestly."""
+    with _lock:
+        recs = _load_records()
+        outs = _load_outcomes()
+    return [(r, outs.get(r["id"])) for r in recs]
+
+
+EXPORT_COLUMNS = [
+    "id", "ts", "date", "ticker", "direction", "confidence", "discovery", "source",
+    "text", "realized_pct", "correct", "evaluated_at",
+]
+
+
+def export_rows(scored_only: bool = False) -> list[dict]:
+    """Feature 8 — flat (call + outcome) rows for export/backtesting, oldest first.
+    Reproducible: exactly what was logged before the fact, plus the real outcome."""
+    rows: list[dict] = []
+    for rec, out in records_with_outcomes():
+        if scored_only and not out:
+            continue
+        rows.append({
+            "id": rec.get("id"), "ts": rec.get("ts"), "date": rec.get("date"),
+            "ticker": rec.get("ticker"), "direction": rec.get("direction"),
+            "confidence": rec.get("confidence"), "discovery": rec.get("discovery"),
+            "source": rec.get("source"), "text": (rec.get("text") or "").replace("\n", " "),
+            "realized_pct": (out or {}).get("realized_pct"),
+            "correct": (out or {}).get("correct"),
+            "evaluated_at": (out or {}).get("evaluated_at"),
+        })
+    rows.sort(key=lambda r: r.get("ts") or 0)
+    return rows
+
+
 def clear() -> int:
     """Delete the log + outcomes and reset in-memory state. Returns bytes freed."""
     global _seen_keys, _appends_since_trim
