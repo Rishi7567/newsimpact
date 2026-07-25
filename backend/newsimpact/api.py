@@ -317,6 +317,12 @@ def health() -> dict:
         "tier3_asr": asr.status(),
         "channel_attention": ch_bandit.stats() if ch_bandit is not None else None,
     }
+    try:  # compact storage line (full detail at /storage)
+        from . import storage
+        u = storage.usage()
+        components["storage"] = {"runtime": u["runtime_human"], "total_data": u["total_human"]}
+    except Exception:
+        pass
     core_ok = components["returns_cache"] and components["ripple_graph"]
     return {"status": "ok" if core_ok else "degraded", "components": components}
 
@@ -546,6 +552,23 @@ def watch_state() -> dict:
 
 
 _tr_evaluating = threading.Event()
+
+
+@app.get("/storage")
+def storage_endpoint() -> dict:
+    """Disk transparency: runtime vs static data, model-cache size, retention policy."""
+    from . import storage
+
+    return storage.report()
+
+
+@app.post("/storage/clear")
+def storage_clear() -> dict:
+    """Reset runtime state (prediction log, co-mention graph, scrape cache). Never
+    touches build artifacts or model weights."""
+    from . import storage
+
+    return storage.clear_runtime()
 
 
 @app.get("/track-record")
