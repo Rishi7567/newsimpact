@@ -11,6 +11,7 @@ import {
   type TrackRecord,
 } from "@/lib/evaluation";
 import EmptyState from "./EmptyState";
+import DailyLedger from "./DailyLedger";
 
 function pct(n?: number | null) {
   return n == null ? "—" : `${(n * 100).toFixed(0)}%`;
@@ -147,6 +148,9 @@ export default function EvaluationPanel() {
           <div className="mt-1 text-[10px] leading-snug text-muted/80">{tr.note}</div>
         </Card>
       )}
+
+      {/* Phase 5: the daily prediction ledger + "grade yesterday's calls" */}
+      <DailyLedger />
 
       {/* Storage transparency — local, bounded, private */}
       {storage && (

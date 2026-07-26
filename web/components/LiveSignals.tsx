@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useWall } from "@/lib/store";
 import type { WatchRead } from "@/lib/watch";
 import { getBrief, type DailyBrief } from "@/lib/brief";
+import { tierHitBadge, tierCardBorder, tierChip, bucketCls } from "@/lib/tiers";
 import ConvictionMeter from "./ConvictionMeter";
+import EvidenceGraph from "./EvidenceGraph";
 import { SkeletonCard } from "./Skeleton";
 import EmptyState from "./EmptyState";
 
@@ -47,35 +49,27 @@ function sourceBadge(r: WatchRead): { label: string; cls: string; title: string 
 
 function AlertCard({ r }: { r: WatchRead }) {
   const badge = sourceBadge(r);
+  const [showWhy, setShowWhy] = useState(false);
+  const hit = tierHitBadge(r.portfolio_hit);
+  // names we can draw a provenance chain for (decided direction + a chain/evidence)
+  const explainable = (r.affected ?? []).filter(
+    (a) => a.direction !== "uncertain" && ((a.chain?.length ?? 0) > 0 || (a.evidence?.length ?? 0) > 0),
+  );
   return (
-    <div
-      className={`animate-flash rounded-md border bg-panel2 p-2.5 ${
-        r.portfolio_hit === "held"
-          ? "border-edge border-l-2 border-l-accent"
-          : r.portfolio_hit === "related"
-            ? "border-edge border-l-2 border-l-accent/40"
-            : "border-edge"
-      }`}
-    >
-      <div className="mb-1 flex items-center gap-2">
+    <div className={`animate-flash rounded-md border bg-panel2 p-2.5 ${tierCardBorder(r.portfolio_hit)}`}>
+      <div className="mb-1 flex flex-wrap items-center gap-2">
         <span
           className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${badge.cls}`}
           title={badge.title}
         >
           {badge.label}
         </span>
-        {r.portfolio_hit && (
+        {hit && (
           <span
-            className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
-              r.portfolio_hit === "held" ? "bg-accent/20 text-accent" : "bg-accent/10 text-accent/80"
-            }`}
-            title={
-              r.portfolio_hit === "held"
-                ? "Directly affects a stock you hold"
-                : "Affects a stock connected to your holdings (indirect exposure)"
-            }
+            className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${hit.cls}`}
+            title={hit.title}
           >
-            📌 {r.portfolio_hit === "held" ? "your portfolio" : "portfolio-linked"}
+            {hit.icon} {hit.text}
           </span>
         )}
         <span className="text-[11px] font-semibold text-muted">{r.source}</span>
@@ -122,30 +116,51 @@ function AlertCard({ r }: { r: WatchRead }) {
       <p className="mt-0.5 text-[10px] text-warn/90">{guidance(r)}</p>
       {r.affected.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {r.affected.map((a) => (
-            <span
-              key={a.ticker}
-              className={`rounded px-1.5 py-0.5 font-mono text-[12px] ${
-                a.portfolio === "held"
-                  ? "bg-accent/15 ring-1 ring-accent/40"
-                  : a.portfolio === "related"
-                    ? "bg-bg ring-1 ring-accent/20"
-                    : "bg-bg"
-              }`}
-              title={
-                a.portfolio === "held"
-                  ? "You hold this"
-                  : a.portfolio === "related"
-                    ? "Connected to your holdings (indirect exposure)"
-                    : undefined
-              }
-            >
-              <span className="text-ink">{a.ticker}</span>{" "}
-              <span className={color(a.direction)}>{arrow(a.direction)}</span>
-              {a.portfolio === "held" && <span className="text-accent"> ●</span>}
-              {a.portfolio === "related" && <span className="text-accent/60"> ○</span>}
-            </span>
-          ))}
+          {r.affected.map((a) => {
+            const chip = tierChip(a.portfolio);
+            const m = a.magnitude;
+            return (
+              <span
+                key={a.ticker}
+                className={`rounded px-1.5 py-0.5 font-mono text-[12px] ${chip.ring}`}
+                title={
+                  m
+                    ? `${m.basis}`
+                    : a.portfolio
+                      ? "Connected to your holdings"
+                      : a.basis || undefined
+                }
+              >
+                <span className="text-ink">{a.ticker}</span>{" "}
+                <span className={color(a.direction)}>{arrow(a.direction)}</span>
+                {m && a.direction !== "uncertain" && (
+                  <span className={`ml-1 text-[10px] ${bucketCls(m.bucket)}`}>
+                    ~{m.lo}–{m.hi}%
+                  </span>
+                )}
+                {chip.glyph && <span className={chip.glyphCls}> {chip.glyph}</span>}
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {explainable.length > 0 && (
+        <div className="mt-1.5">
+          <button
+            onClick={() => setShowWhy((v) => !v)}
+            aria-expanded={showWhy}
+            className="rounded bg-bg px-2 py-0.5 text-[10px] font-semibold text-accent transition-colors hover:bg-accent/10 focus:outline-none focus:ring-1 focus:ring-accent"
+            title="Show where this came from and how we connected the dots"
+          >
+            🔎 {showWhy ? "Hide sources" : "Why? — show the sources"}
+          </button>
+          {showWhy && (
+            <div className="mt-1.5 flex flex-col gap-1.5">
+              {explainable.map((a) => (
+                <EvidenceGraph key={a.ticker} a={a} />
+              ))}
+            </div>
+          )}
         </div>
       )}
       {r.brain?.affected && r.brain.affected.length > 0 && (
@@ -162,11 +177,15 @@ export default function LiveSignals() {
   const state = useWall((s) => s.watch);
   const noApi = useWall((s) => s.watchNoApi);
   const watchlist = useWall((s) => s.watchlist);
+  const watching = useWall((s) => s.watching);
   const watchlistOnly = useWall((s) => s.watchlistOnly);
   const addTicker = useWall((s) => s.addTicker);
   const removeTicker = useWall((s) => s.removeTicker);
+  const addWatching = useWall((s) => s.addWatching);
+  const removeWatching = useWall((s) => s.removeWatching);
   const toggleWatchlistOnly = useWall((s) => s.toggleWatchlistOnly);
   const [tickerInput, setTickerInput] = useState("");
+  const [watchInput, setWatchInput] = useState("");
 
   // Feature 2: the closed-loop daily ritual — refreshed on mount, then every minute,
   // and again whenever the portfolio (watchlist) changes so it re-scopes to your names.
@@ -180,7 +199,7 @@ export default function LiveSignals() {
       stop = true;
       clearInterval(id);
     };
-  }, [watchlist]);
+  }, [watchlist, watching]);
 
   if (noApi) {
     return (
@@ -195,11 +214,19 @@ export default function LiveSignals() {
     );
   }
 
-  const wl = watchlistOnly && watchlist.length ? new Set(watchlist) : null;
-  const inWl = (r: WatchRead) => !wl || (r.affected ?? []).some((a) => wl.has(a.ticker));
+  // Portfolio filter: keep signals the backend tagged as touching your book (owned,
+  // watching, or their graph-linked names) — falls back to a direct name match.
+  const filterOn = watchlistOnly && (watchlist.length > 0 || watching.length > 0);
+  const names = new Set([...watchlist, ...watching]);
+  const inWl = (r: WatchRead) =>
+    !filterOn ||
+    r.portfolio_hit != null ||
+    (r.affected ?? []).some((a) => a.portfolio || names.has(a.ticker));
   const alerts = (state?.alerts ?? []).filter(inWl);
   const reads = (state?.reads ?? []).filter(inWl);
-  const convergence = (state?.synthesis?.convergence ?? []).filter((c) => !wl || wl.has(c.ticker));
+  const convergence = (state?.synthesis?.convergence ?? []).filter(
+    (c) => !filterOn || c.portfolio != null || names.has(c.ticker),
+  );
   const warming = !state || (alerts.length === 0 && reads.length === 0);
 
   return (
@@ -256,49 +283,94 @@ export default function LiveSignals() {
         </div>
       )}
 
-      {/* Watchlist (#10) */}
+      {/* Portfolio (Phase 1) — two tiers: Owned (📌) + Watching (👁). Both sync to the
+          backend so every alert is tagged, and the reading layer pays them extra attention. */}
       <div className="rounded-md border border-edge bg-panel2 p-2">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-widest text-muted">
-            Watchlist
+            Your portfolio
           </span>
           <button
             onClick={toggleWatchlistOnly}
-            disabled={watchlist.length === 0}
+            disabled={watchlist.length === 0 && watching.length === 0}
             aria-pressed={watchlistOnly}
             className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
               watchlistOnly ? "bg-accent text-accentInk" : "bg-bg text-muted"
             } disabled:opacity-40`}
+            title="Only show signals touching your portfolio"
           >
             {watchlistOnly ? "filtering" : "filter off"}
           </button>
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          {watchlist.map((t) => (
-            <button
-              key={t}
-              onClick={() => removeTicker(t)}
-              className="rounded bg-bg px-1.5 py-0.5 font-mono text-[11px] text-ink transition-colors hover:bg-down/20"
-              title={`Remove ${t}`}
-              aria-label={`Remove ${t} from watchlist`}
+
+        {/* Owned */}
+        <div className="mt-1.5">
+          <span className="text-[9px] font-bold uppercase tracking-widest text-accent">
+            📌 Owned
+          </span>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {watchlist.map((t) => (
+              <button
+                key={t}
+                onClick={() => removeTicker(t)}
+                className="rounded bg-bg px-1.5 py-0.5 font-mono text-[11px] text-ink ring-1 ring-accent/40 transition-colors hover:bg-down/20"
+                title={`Remove ${t} from owned`}
+                aria-label={`Remove ${t} from owned`}
+              >
+                {t} ✕
+              </button>
+            ))}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                addTicker(tickerInput);
+                setTickerInput("");
+              }}
             >
-              {t} ✕
-            </button>
-          ))}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              addTicker(tickerInput);
-              setTickerInput("");
-            }}
-          >
-            <input
-              value={tickerInput}
-              onChange={(e) => setTickerInput(e.target.value)}
-              placeholder="+ TICK"
-              className="w-16 rounded border border-edge bg-bg px-1.5 py-0.5 text-[11px] uppercase text-ink outline-none focus:border-accent"
-            />
-          </form>
+              <input
+                value={tickerInput}
+                onChange={(e) => setTickerInput(e.target.value)}
+                placeholder="+ own"
+                aria-label="Add an owned ticker"
+                className="w-16 rounded border border-edge bg-bg px-1.5 py-0.5 text-[11px] uppercase text-ink outline-none focus:border-accent"
+              />
+            </form>
+          </div>
+        </div>
+
+        {/* Watching */}
+        <div className="mt-2">
+          <span className="text-[9px] font-bold uppercase tracking-widest text-accentStrong">
+            👁 Watching
+          </span>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {watching.map((t) => (
+              <button
+                key={t}
+                onClick={() => removeWatching(t)}
+                className="rounded bg-bg px-1.5 py-0.5 font-mono text-[11px] text-ink ring-1 ring-accentStrong/40 transition-colors hover:bg-down/20"
+                title={`Remove ${t} from watching`}
+                aria-label={`Remove ${t} from watching`}
+              >
+                {t} ✕
+              </button>
+            ))}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                addWatching(watchInput);
+                setWatchInput("");
+              }}
+            >
+              <input
+                value={watchInput}
+                onChange={(e) => setWatchInput(e.target.value)}
+                placeholder="+ watch"
+                aria-label="Add a watched ticker"
+                className="w-16 rounded border border-edge bg-bg px-1.5 py-0.5 text-[11px] uppercase text-ink outline-none focus:border-accentStrong"
+              />
+            </form>
+          </div>
         </div>
       </div>
 

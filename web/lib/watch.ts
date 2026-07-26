@@ -1,12 +1,49 @@
 const BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
 
+/** Portfolio relation tiers (Phase 1): owned/watching, direct or graph-linked. */
+export type PortfolioTier = "owned" | "owned-related" | "watching" | "watching-related";
+
+/** Phase 3 — estimated move size (a band, never a promise). */
+export interface Magnitude {
+  lo: number;
+  hi: number;
+  point: number;
+  bucket: "minor" | "notable" | "major";
+  basis: string;
+  confidence: number;
+}
+
+/** Phase 2 — a single source behind a news node in the evidence chain. */
+export interface EvidenceSource {
+  name: string;
+  url: string;
+  reliability: number;
+  primary: boolean;
+}
+
+/** Phase 2 — one node in the provenance chain (news → … → target). */
+export interface ChainNode {
+  kind: "news" | "event" | "theme" | "link" | "target";
+  label: string;
+  detail?: string;
+  sources?: EvidenceSource[]; // present on 'news' nodes
+  stat?: { corr?: number | null; p?: number | null; severity?: number | null } | null;
+  ticker?: string;
+  via?: string;
+}
+
 export interface WatchAffected {
   ticker: string;
   name?: string;
   direction: "up" | "down" | "uncertain";
   confidence: number;
   basis?: string;
-  portfolio?: "held" | "related"; // held = you own it; related = indirect exposure
+  discovery?: string;
+  corr?: number | null;
+  portfolio?: PortfolioTier; // relation to your holdings
+  magnitude?: Magnitude | null; // estimated move-size band
+  evidence?: ChainNode[]; // analytical why-steps (event → theme → link → target)
+  chain?: ChainNode[]; // full provenance incl. the news source node (from /watch/state)
 }
 
 export interface WatchRead {
@@ -25,7 +62,7 @@ export interface WatchRead {
   url?: string; // source article link
   body_fetched?: boolean; // Tier 3: full article body was read, not just the headline
   via?: string; // "" = banner OCR / RSS, "asr" = transcribed spoken audio
-  portfolio_hit?: "held" | "related"; // this alert touches your holdings (directly/indirectly)
+  portfolio_hit?: PortfolioTier; // highest-rank holding tier this alert touches
 }
 
 export interface Convergence {
@@ -34,7 +71,7 @@ export interface Convergence {
   sources: number;
   conviction?: number; // Dempster-Shafer belief (0..1)
   uncertainty?: number;
-  portfolio?: "held" | "related";
+  portfolio?: PortfolioTier;
 }
 
 export interface Synthesis {

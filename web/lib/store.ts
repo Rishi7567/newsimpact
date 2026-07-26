@@ -6,7 +6,7 @@ import { create } from "zustand";
 import type { GoldenPath, Source, TileState } from "./types";
 import type { WatchState } from "./watch";
 import type { Quote } from "./quotes";
-import { saveWatchlist } from "./watchlist";
+import { saveWatchlist, saveWatching } from "./watchlist";
 import { GOLDEN_PATH } from "@/data/goldenPath";
 import {
   MAX_CONCURRENT_PLAYERS,
@@ -31,12 +31,17 @@ interface WallState {
   quotes: Quote[];
   setQuotes: (q: Quote[]) => void;
 
-  // Watchlist (#10) — persisted to localStorage
+  // Portfolio (Phase 1) — two tiers, persisted to localStorage.
+  // `watchlist` = OWNED (currently invested); `watching` = plan-to-invest.
   watchlist: string[];
+  watching: string[];
   watchlistOnly: boolean;
   setWatchlist: (list: string[]) => void;
+  setWatching: (list: string[]) => void;
   addTicker: (t: string) => void;
   removeTicker: (t: string) => void;
+  addWatching: (t: string) => void;
+  removeWatching: (t: string) => void;
   toggleWatchlistOnly: () => void;
 
   // Golden-path demo state
@@ -68,6 +73,7 @@ export const useWall = create<WallState>((set, get) => ({
   watchNoApi: false,
   quotes: [],
   watchlist: [],
+  watching: [],
   watchlistOnly: false,
   demoActive: false,
   transcriptIndex: 0,
@@ -82,6 +88,10 @@ export const useWall = create<WallState>((set, get) => ({
     saveWatchlist(list);
     set({ watchlist: list });
   },
+  setWatching: (list) => {
+    saveWatching(list);
+    set({ watching: list });
+  },
   addTicker: (t) =>
     set((s) => {
       const tk = t.trim().toUpperCase();
@@ -95,6 +105,20 @@ export const useWall = create<WallState>((set, get) => ({
       const list = s.watchlist.filter((x) => x !== t);
       saveWatchlist(list);
       return { watchlist: list };
+    }),
+  addWatching: (t) =>
+    set((s) => {
+      const tk = t.trim().toUpperCase();
+      if (!tk || s.watching.includes(tk)) return s;
+      const list = [...s.watching, tk];
+      saveWatching(list);
+      return { watching: list };
+    }),
+  removeWatching: (t) =>
+    set((s) => {
+      const list = s.watching.filter((x) => x !== t);
+      saveWatching(list);
+      return { watching: list };
     }),
   toggleWatchlistOnly: () => set((s) => ({ watchlistOnly: !s.watchlistOnly })),
 
