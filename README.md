@@ -100,8 +100,11 @@ enhancements, and the app degrades gracefully without any of them.
 
 | Feature | What it does |
 |---|---|
-| **Portfolio-aware impact** | Load your holdings (local, private); every alert is tagged **held** or **related** — the indirect, graph-connected hits competitors ignore (your airline when oil spikes) |
-| **Closed-loop daily ritual** | A morning **brief** ("what's moving your holdings") + an evening **scorecard** ("recent calls: 4/6 correct") — the honest feedback loop no incumbent offers |
+| **Two-tier portfolio** | Track what you **own** and what you're **watching** to buy (local, private). Every alert is tagged `owned` / `watching` and — via a **multi-hop** exposure graph — `owned-related` / `watching-related`: the indirect, graph-connected hits competitors ignore (your airline when oil spikes), each with the **path** back to your holding |
+| **Special attention to your names** | The reading layer adds per-ticker feeds for your book, polls them harder, and auto-escalates any story touching your holdings to a full read of the article |
+| **Impact magnitude** | Not just *which way* but *how far*: an honest **move-size band** (e.g. `~1–3%, notable`) grounded in the stock's own volatility × event severity × link strength × novelty — a scale, never a promise |
+| **Show me the sources ("connect the dots")** | Every "news → your stock" claim expands into an inspectable **evidence graph**: the real headline + **clickable source links** (primary + corroborating outlets) → typed event → theme move → the statistical link (corr, p) → your stock. Verify it yourself |
+| **Closed-loop daily ritual** | A morning **brief** ("what's moving your holdings") + a **scorecard** ("recent calls: 4/6 correct") + a **daily ledger** with a one-click **"grade yesterday's calls"** — the honest feedback loop no incumbent offers |
 
 ### Built to fork & extend
 

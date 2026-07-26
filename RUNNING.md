@@ -101,9 +101,18 @@ across runs — that's the largest disk use, and it never grows per-run.
 
 ### Personal & developer features
 
-- **Portfolio:** the tickers you track (the Watchlist) sync to the backend so every alert is
-  tagged **held** or **related** (indirect exposure). Holdings stay local. API: `GET/POST /portfolio`.
+- **Two-tier portfolio:** in the Signals panel, enter what you **📌 own** and what you're
+  **👁 watching**. Both sync to the backend so every alert is tagged by tier
+  (`owned` / `watching` / `owned-related` / `watching-related`) and the reading layer pays
+  your names extra attention. Holdings stay local. API: `GET/POST /portfolio`;
+  `GET /portfolio/exposure` lists related names with the **path** back to a holding.
+- **Impact magnitude:** each affected name shows an estimated **move-size band** (e.g.
+  `~1–3%`) — a scale grounded in real volatility, not a promise.
+- **Show the sources:** click **🔎 Why?** on an alert to open the **evidence graph** — the real
+  headline + clickable source links → event → theme → statistical link (corr, p) → your stock.
 - **Daily brief + scorecard:** `GET /brief` — what's moving your holdings + how recent calls did.
+- **Daily ledger:** `GET /ledger` groups your calls by day; **"Grade yesterday's calls"** in the
+  Proof tab settles them at a 1-day horizon vs real prices (`POST /ledger/settle`).
 - **Developer surface:** `GET /schema` (signal contract), `GET /api` (endpoint catalog), `/docs`
   (interactive OpenAPI). Add sources without touching code:
   ```powershell

@@ -31,10 +31,13 @@ backend/data/raw/
 backend/data/track_record.jsonl
 backend/data/track_outcomes.json
 backend/data/comention.json
+backend/data/ledger_1d.json
 backend/data/portfolio.json
 backend/data/custom_feeds.json
 
 # ─── Working notes / research / design drafts (kept local, not published) ───
+SESSION-STATE.md
+PLAN-portfolio-provenance.md
 RESUME-STRATEGY.md
 MOAT.md
 ACCURACY.md

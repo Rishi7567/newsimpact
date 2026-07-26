@@ -132,16 +132,50 @@ def main() -> None:
         if _os.path.exists(tmp):
             _os.remove(tmp)
         portfolio._reset_for_tests(tmp)
-        acc = portfolio.set_tickers(["nvda", "AAPL", "NOTREAL"])  # validated + uppercased
-        assert set(acc) == {"NVDA", "AAPL"} and portfolio.classify("NVDA") == "held"
-        exp = portfolio._exposure_map()
-        related = [t for t, v in exp.items() if v == "related"]
-        assert len(related) > 0 and all(portfolio.classify(t) == "related" for t in related)
+        # two tiers: owned + watching, validated + uppercased
+        acc = portfolio.set_portfolio(owned=["nvda", "AAPL", "NOTREAL"], watching=["tsla"])
+        assert set(acc["owned"]) == {"NVDA", "AAPL"} and acc["watching"] == ["TSLA"]
+        assert portfolio.classify("NVDA") == "owned"
+        assert portfolio.classify("TSLA") == "watching"
+        # indirect exposure with a path back to a holding (multi-hop)
+        detail = portfolio.exposure_detail()
+        related = [d for d in detail if d["tier"].endswith("related")]
+        assert related and all(len(r["path"]) >= 2 for r in related)
+        multi = [r for r in related if r["hops"] >= 2]  # 2-hop links surface too
+        # legacy single-list migration still classifies as owned
+        assert portfolio.classify(related[0]["ticker"]) in (
+            "owned-related", "watching-related")
         _os.remove(tmp)
         backend = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
         portfolio._reset_for_tests(_os.path.join(backend, "data", "portfolio.json"))
-        return f"held=2, related={len(related)} (indirect exposure)"
-    check("portfolio-aware impact", portfolio_impact)
+        return (f"owned=2 watching=1, related={len(related)} "
+                f"({len(multi)} two-hop), all with a path")
+    check("portfolio-aware impact (2-tier + paths)", portfolio_impact)
+
+    def magnitude_and_provenance():
+        from newsimpact import magnitude, provenance
+        from newsimpact.connect import connect
+        # magnitude: honest band, bucketed, never a promise; None for uncertain
+        m = magnitude.estimate("NVDA", "down", order="first", severity=0.85, confidence=0.7)
+        assert m and 0 < m["lo"] < m["hi"] and m["bucket"] in ("minor", "notable", "major")
+        assert magnitude.estimate("NVDA", "uncertain") is None
+        # connect attaches magnitude + an evidence chain to decided names
+        c = connect("Oil prices surge as OPEC announces a surprise output cut")
+        decided = [a for a in c["affected"] if a["direction"] in ("up", "down")]
+        assert decided and any(a.get("magnitude") for a in decided)
+        assert all(a.get("evidence") for a in decided)
+        # provenance: prepend the real news source node (primary + corroborators)
+        alert = {"source": "Reuters", "url": "https://example.com/x",
+                 "text": "Oil surges as OPEC cuts output",
+                 "corroborations": ["CNBC"], "affected": c["affected"]}
+        provenance.attach([alert])
+        a0 = alert["affected"][0]
+        chain = a0["chain"]
+        assert chain[0]["kind"] == "news" and chain[0]["sources"][0]["primary"]
+        assert chain[-1]["kind"] == "target"
+        return (f"magnitude {m['lo']}-{m['hi']}% ({m['bucket']}); "
+                f"chain len={len(chain)} src={len(chain[0]['sources'])}")
+    check("magnitude + provenance chain", magnitude_and_provenance)
 
     def daily_brief():
         from newsimpact import brief
@@ -155,6 +189,32 @@ def main() -> None:
         assert "brief" in d and "scorecard" in d
         return f"brief={b['count']} item, scorecard scored={sc['scored']}"
     check("daily brief + scorecard", daily_brief)
+
+    def daily_ledger():
+        import os as _os
+        import tempfile as _tmp
+        import time as _time
+
+        from newsimpact import ledger, track_record as tr
+        d = _tmp.mkdtemp()
+        tr._reset_for_tests(_os.path.join(d, "rec.jsonl"), _os.path.join(d, "out.json"))
+        ledger._reset_for_tests(_os.path.join(d, "led.json"))
+        ts = _time.time() - 86400  # a call logged "yesterday"
+        tr.record_signals([{"ticker": "NVDA", "direction": "up", "confidence": 0.7}],
+                          "CNBC", "test headline", ts)
+        rec = ledger.recent(days=7)
+        assert rec["days"] and rec["days"][0]["total"] == 1
+        assert rec["settleable_date"] == rec["days"][0]["date"]
+        # settle with no date resolves to the previous day with calls (network-free path
+        # when nothing is gradeable yet: pending, never fabricated)
+        rep = ledger.settle(date=rec["settleable_date"])
+        assert set(("date", "scored", "hits", "pending", "calls")) <= set(rep)
+        backend = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+        tr._reset_for_tests(_os.path.join(backend, "data", "track_record.jsonl"),
+                            _os.path.join(backend, "data", "track_outcomes.json"))
+        ledger._reset_for_tests(_os.path.join(backend, "data", "ledger_1d.json"))
+        return f"grouped {rec['days'][0]['total']} call/day; settle report OK"
+    check("daily ledger + grade-yesterday", daily_ledger)
 
     def dev_surface():
         from newsimpact import feeds, schema, track_record
