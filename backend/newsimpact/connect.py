@@ -14,7 +14,7 @@ Uses the precomputed returns cache (returns_cache) for instant, whole-universe g
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 from . import linker, returns_cache, ripple, themes
 from .universe import by_ticker
@@ -52,6 +52,8 @@ class Affected:
     regimeP: float | None = None  # meta-labeler P(signal correct | current regime)
     lead: float | None = None     # lead-lag score (>0 = leads the tape)
     unusualVolume: float | None = None  # recent volume ratio vs 20d avg (>=1.5 flagged)
+    magnitude: dict | None = None  # Phase 3: {lo, hi, point, bucket, basis, confidence}
+    evidence: list = field(default_factory=list)  # Phase 2: analytical why-chain steps
 
 
 def _theme_direction(text: str, tagged_events: list[dict] | None = None) -> tuple[int, float, str]:
@@ -87,6 +89,51 @@ def _confidence(relevance: float | None, corr: float) -> float:
     c = 0.5 * min(abs(corr) / 0.6, 1.0)
     c += 0.35 * relevance if relevance is not None else 0.2
     return round(min(0.85, c), 2)
+
+
+def _event_label(e: dict | None) -> str:
+    if not e:
+        return ""
+    name = str(e.get("type", "")).replace("_", " ")
+    arrow = {1: "▲", -1: "▼"}.get(e.get("direction", 0), "•")
+    return f"{name} {arrow}".strip()
+
+
+def _attach_evidence_and_magnitude(affected, tagged, top_event, max_sev, dir_txt,
+                                   dir_source, basket, novelty) -> None:
+    """Build each Affected's inspectable why-chain (event → theme → link → target) and its
+    honest magnitude band. The NEWS SOURCE node (URL) is prepended later by provenance.py
+    at the watcher/api layer, where the originating feed + corroborations are known."""
+    from . import magnitude
+
+    for a in affected:
+        # magnitude — second-order events transmit a bit less shock than first-order
+        sev = max_sev if a.order == "first" else max_sev * 0.8
+        try:
+            a.magnitude = magnitude.estimate(
+                a.ticker, a.direction, order=a.order, corr=a.corr,
+                severity=sev, novelty=novelty, confidence=a.confidence)
+        except Exception:  # noqa: BLE001 — magnitude is an enhancement, never fatal
+            a.magnitude = None
+
+        # evidence chain (analytical steps)
+        steps: list[dict] = []
+        if top_event:
+            steps.append({"kind": "event", "label": _event_label(top_event),
+                          "detail": top_event.get("evidence", ""),
+                          "stat": {"severity": top_event.get("severity")}})
+        if dir_txt != "unclear":
+            steps.append({"kind": "theme", "label": f"theme {dir_txt}",
+                          "detail": f"via {dir_source}"})
+        if a.order == "second":
+            steps.append({"kind": "link", "label": a.discovery,
+                          "detail": a.basis,
+                          "stat": ({"corr": a.corr, "p": a.corr_p}
+                                   if a.corr is not None else None)})
+        steps.append({"kind": "target", "ticker": a.ticker,
+                      "label": f"{a.ticker} {a.direction}",
+                      "detail": (a.magnitude or {}).get("basis", "")})
+        a.evidence = steps
 
 
 def connect(text: str) -> dict:
@@ -294,6 +341,13 @@ def connect(text: str) -> dict:
         novelty = novelty_score(text)
     except Exception:
         novelty = None
+
+    # ── Phase 2/3: per-name evidence chain (the "why", inspectable) + magnitude band ──
+    dir_txt = "up" if basket_dir > 0 else "down" if basket_dir < 0 else "unclear"
+    top_event = tagged[0] if tagged else None
+    max_sev = max((e.get("severity", 0.0) for e in tagged), default=0.0)
+    _attach_evidence_and_magnitude(affected, tagged, top_event, max_sev, dir_txt,
+                                   dir_source, basket, novelty)
 
     return {
         "theme_direction": basket_dir,

@@ -41,6 +41,25 @@ def basket_returns(basket: list[str]) -> "np.ndarray | None":
     return returns[:, cols].mean(axis=1)
 
 
+@lru_cache(maxsize=4096)
+def daily_vol(ticker: str) -> float | None:
+    """Std-dev of the ticker's daily returns (a fraction, e.g. 0.021 = 2.1%). This is
+    the stock's own 'normal' move scale — the honest yardstick for how big a news move
+    is. None if the ticker isn't in the cache."""
+    L = _load()
+    if L is None:
+        return None
+    _, returns, idx = L
+    i = idx.get(ticker.upper())
+    if i is None:
+        return None
+    col = returns[:, i]
+    col = col[np.isfinite(col)]
+    if col.size < 20:
+        return None
+    return float(np.std(col))
+
+
 def all_correlations(basket_ret: np.ndarray) -> dict[str, tuple[float, float]]:
     """Pearson corr (+ p-value) of every universe ticker vs the basket, vectorized."""
     L = _load()
