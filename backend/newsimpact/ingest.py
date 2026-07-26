@@ -61,6 +61,24 @@ class FeedPoller:
         self._alert_until = 0.0
         self._lock = threading.Lock()
 
+    def update_feeds(self, feeds: list[Feed]) -> None:
+        """Reconcile the live feed set with `feeds` (e.g. after the portfolio changes):
+        add new arms, refresh configs, drop removed feeds — preserving the bandit and
+        conditional-GET (ETag) state of every feed that stays."""
+        with self._lock:
+            new = {f.name: f for f in feeds}
+            for name, f in new.items():
+                if name not in self.feeds:
+                    self.bandit.register(name)
+                    self._state[name] = {"etag": None, "modified": None, "last_poll": 0.0,
+                                         "fails": 0, "last_status": None,
+                                         "last_poll_ms": None, "last_new": 0}
+                self.feeds[name] = f  # add or refresh config
+            for name in list(self.feeds):
+                if name not in new:  # no longer requested — stop scheduling it
+                    del self.feeds[name]
+                    self._state.pop(name, None)
+
     # ── cadence ──────────────────────────────────────────────────────────────
     def set_alert(self, window: float = ALERT_WINDOW) -> None:
         with self._lock:

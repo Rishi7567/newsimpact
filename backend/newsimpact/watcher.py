@@ -290,6 +290,20 @@ class Watcher:
         # #2c: suppress low-novelty echoes (already priced in) even if relevant
         is_echo = nov < 0.20
         status = "alert" if ((decided or nov > 0.55) and not is_echo) else "calm"
+
+        # Feature 1 / A2 — YOUR holdings get special attention: a decided move on a name
+        # you own or watch escalates to a full alert (so we fetch the whole story and log
+        # the call) and ranks higher, even when the generic threshold wouldn't fire.
+        try:
+            from . import portfolio
+            if portfolio.has_holdings():
+                if any(portfolio.classify(a.get("ticker", "")) for a in decided):
+                    score = round(min(1.0, score + 0.12), 3)
+                    if decided and not is_echo:
+                        status = "alert"
+        except Exception:
+            pass
+
         # update the fast-phase Read in place (already visible in the UI)
         r.status = status
         r.affected = decided[:6]

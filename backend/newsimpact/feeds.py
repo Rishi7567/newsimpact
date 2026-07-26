@@ -154,9 +154,13 @@ def default_feeds(tickers: list[str] | None = None, country: str | None = None) 
     for topic in GN_TOPICS:
         feeds.append(Feed(f"GoogleNews:{topic[:16]}", google_news_url(topic),
                           kind="rss", min_interval=30.0, reliability=0.6))
+    # per-ticker feeds. When the caller passes the user's own tickers (owned+watching),
+    # poll them a bit harder (min_interval 20 vs 30) — special attention to your book.
+    portfolio_tickers = bool(tickers)
     for tk in (tickers or GN_DEFAULT_TICKERS):
         feeds.append(Feed(f"GoogleNews:{tk}", google_news_ticker_url(tk),
-                          kind="rss", min_interval=30.0, reliability=0.6))
+                          kind="rss", min_interval=20.0 if portfolio_tickers else 30.0,
+                          reliability=0.6))
 
     country = country or os.getenv("NEWSIMPACT_COUNTRY")
     if country and country.upper() in COUNTRY_PACKS:
