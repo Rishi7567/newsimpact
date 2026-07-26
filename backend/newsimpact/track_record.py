@@ -240,6 +240,12 @@ def summary() -> dict:
     }
 
 
+def all_records() -> list[dict]:
+    """Raw logged calls, oldest first (used by the daily ledger's 1-day settlement)."""
+    with _lock:
+        return _load_records()
+
+
 def records_with_outcomes() -> list[tuple[dict, dict | None]]:
     """Every logged call paired with its outcome (None if not yet scored). Used by
     the daily brief/scorecard to close the loop honestly."""
