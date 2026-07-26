@@ -71,8 +71,13 @@ def _watch_loop():
     ASR_SWEEP_INTERVAL = 25.0   # transcribe one channel at most this often (heavy tier)
     ASR_WINDOW_S = 20.0         # seconds of audio per ASR pass
 
+    from . import portfolio
+
     w = Watcher(on_change=_notify_change)
-    poller = FeedPoller(default_feeds())
+    # A2 — special attention to YOUR names: seed per-ticker feeds for owned+watching so
+    # the reading layer actively pulls news about your book, not just the defaults.
+    poller = FeedPoller(default_feeds(tickers=portfolio.all_tickers() or None))
+    pf_version = portfolio.version()
     channel_bandit = UCB1()     # allocates OCR/ASR attention across channels
     for sid in DEFAULT_CHANNELS:
         channel_bandit.register(sid)
@@ -113,6 +118,16 @@ def _watch_loop():
     while _watch_state["running"]:
         now = time.time()
         polled = False
+
+        # A2 — when holdings change, re-aim the feed set at the new names (adds/drops
+        # per-ticker feeds) without dropping the bandit/conditional-GET state we keep.
+        v = portfolio.version()
+        if v != pf_version:
+            pf_version = v
+            try:
+                poller.update_feeds(default_feeds(tickers=portfolio.all_tickers() or None))
+            except Exception:
+                pass
 
         # Tier 0: the bandit picks which eligible feeds to spend this tick's budget on;
         # each is polled in its own worker so slow I/O never stalls the 1s scheduler.
@@ -542,6 +557,8 @@ def watch_state() -> dict:
         synthesis = _synthesize(recent)
         alerts = [asdict(r) for r in recent]  # importance-ranked (#2d)
         reads = [asdict(r) for r in w.reads[-40:]][::-1]
+    from . import provenance
+    provenance.attach(alerts)  # Phase 2: full source→target chain on each affected name
     _annotate_portfolio(alerts, reads, synthesis)
     return {
         "running": _watch_state["running"],
@@ -556,7 +573,11 @@ _tr_evaluating = threading.Event()
 
 
 class PortfolioRequest(BaseModel):
-    tickers: list[str]
+    """Two-tier holdings. `owned`/`watching` are preferred; `tickers` is the legacy
+    single-list form (mapped to owned). An omitted tier is left unchanged."""
+    owned: list[str] | None = None
+    watching: list[str] | None = None
+    tickers: list[str] | None = None  # legacy alias for owned
 
 
 @app.get("/schema")
@@ -577,19 +598,30 @@ def api_catalog() -> dict:
 
 @app.get("/portfolio")
 def portfolio_get() -> dict:
-    """The user's holdings (local, private) + how many names are exposed to them."""
+    """Holdings in two tiers (owned / watching), local & private, + exposure counts."""
     from . import portfolio
 
-    return {"tickers": portfolio.get(), **portfolio.stats()}
+    return {**portfolio.get(), **portfolio.stats()}
 
 
 @app.post("/portfolio")
 def portfolio_set(req: PortfolioRequest) -> dict:
-    """Replace holdings. Validated against the universe; stays on this machine."""
+    """Replace holdings (owned + watching). Validated against the universe; stays on
+    this machine. Accepts the legacy {tickers:[...]} form (mapped to owned)."""
     from . import portfolio
 
-    accepted = portfolio.set_tickers(req.tickers)
-    return {"tickers": accepted, **portfolio.stats()}
+    owned = req.owned if req.owned is not None else req.tickers
+    accepted = portfolio.set_portfolio(owned=owned, watching=req.watching)
+    return {**accepted, **portfolio.stats()}
+
+
+@app.get("/portfolio/exposure")
+def portfolio_exposure() -> dict:
+    """Every held + related name with the PATH back to a holding (the 'connect the dots'
+    proof for your book): e.g. DAL ← inverse-corr ← XOM(energy). Empty without holdings."""
+    from . import portfolio
+
+    return {"exposure": portfolio.exposure_detail(), **portfolio.stats()}
 
 
 @app.get("/storage")
@@ -621,6 +653,8 @@ def brief_endpoint() -> dict:
         with _watch_lock:
             recent = sorted(w.alerts[-40:], key=lambda r: -getattr(r, "score", 0.0))[:30]
             alerts = [asdict(r) for r in recent]
+        from . import provenance
+        provenance.attach(alerts)  # carry the source chain into brief items
         _annotate_portfolio(alerts, [], None)
     return _brief.daily(alerts)
 
@@ -647,6 +681,25 @@ def signals_export(format: str = "json", scored_only: bool = False):
             headers={"Content-Disposition": "attachment; filename=newsimpact_signals.csv"},
         )
     return {"schema": track_record.EXPORT_COLUMNS, "count": len(rows), "rows": rows}
+
+
+@app.get("/ledger")
+def ledger_get(days: int = 7) -> dict:
+    """Phase 5 — the daily prediction ledger: your calls grouped by day, with any
+    1-day outcomes attached. Read-only (no network); use /ledger/settle to grade."""
+    from . import ledger
+
+    return ledger.recent(days=days)
+
+
+@app.post("/ledger/settle")
+def ledger_settle(date: str | None = None) -> dict:
+    """Grade one day's calls at the next-session (1-day) horizon against real closing
+    prices. `date` defaults to the most recent past day with calls ('yesterday').
+    Wins and losses both shown; ungradeable calls stay pending."""
+    from . import ledger
+
+    return ledger.settle(date=date)
 
 
 @app.get("/track-record")
@@ -762,8 +815,10 @@ def quotes(tickers: str = "SPY,QQQ,DIA,XLE,SMH,XLK,XLF,KRE,GLD,USO,TLT,UUP,NVDA,
 
 
 def _annotate_portfolio(alerts: list[dict], reads: list[dict], synthesis: dict | None) -> None:
-    """Feature 1 — tag every affected stock / convergence row 'held' or 'related' to the
-    user's portfolio. No holdings set -> a no-op, so it costs nothing by default."""
+    """Feature 1 — tag every affected stock / convergence row with its portfolio tier
+    ('owned' | 'owned-related' | 'watching' | 'watching-related'). No holdings set -> a
+    no-op, so it costs nothing by default. `portfolio_hit` is the highest-rank tier on
+    the row (drives the 📌 badge)."""
     from . import portfolio
 
     if not portfolio.has_holdings():
@@ -771,14 +826,15 @@ def _annotate_portfolio(alerts: list[dict], reads: list[dict], synthesis: dict |
 
     def tag(items: list[dict]) -> None:
         for it in items:
-            hit = None
+            best = None
             for a in it.get("affected", []) or []:
                 c = portfolio.classify(a.get("ticker", ""))
                 if c:
                     a["portfolio"] = c
-                    hit = "held" if (c == "held" or hit == "held") else "related"
-            if hit:
-                it["portfolio_hit"] = hit
+                    if best is None or portfolio.rank(c) > portfolio.rank(best):
+                        best = c
+            if best:
+                it["portfolio_hit"] = best
 
     tag(alerts)
     tag(reads)
@@ -800,6 +856,8 @@ def _stream_payload() -> dict:
         synthesis = _synthesize(recent)
         alerts = [asdict(r) for r in recent]  # importance-ranked (#2d)
         reads = [asdict(r) for r in w.reads[-40:]][::-1]
+    from . import provenance
+    provenance.attach(alerts)  # Phase 2: full source→target chain on each affected name
     _annotate_portfolio(alerts, reads, synthesis)
     return {"running": _watch_state["running"], "cycles": _watch_state["cycles"],
             "synthesis": synthesis, "alerts": alerts, "reads": reads, "quotes": q}

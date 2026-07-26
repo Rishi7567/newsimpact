@@ -25,7 +25,10 @@ def _line_for_alert(a: dict) -> str:
     """One plain-English line for a portfolio-relevant alert."""
     arrow = {"up": "▲", "down": "▼"}.get(a.get("direction", ""), "•")
     tag = a.get("portfolio")
-    tag_txt = " (held)" if tag == "held" else " (linked)" if tag == "related" else ""
+    tag_txt = {
+        "owned": " (owned)", "watching": " (watching)",
+        "owned-related": " (linked→owned)", "watching-related": " (linked→watch)",
+    }.get(tag or "", "")
     conf = a.get("confidence")
     conf_txt = f" · {round(conf * 100)}% conf" if isinstance(conf, (int, float)) and conf else ""
     why = a.get("basis") or a.get("discovery") or ""

@@ -9,7 +9,7 @@ the raw OpenAPI at /openapi.json.
 from __future__ import annotations
 
 SIGNAL_SCHEMA: dict = {
-    "version": "1.0",
+    "version": "1.1",
     "description": "NewsImpact signal contract — the shape of watcher reads/alerts served "
                    "by GET /watch/state and the GET /stream SSE feed.",
     "affected": {
@@ -24,7 +24,12 @@ SIGNAL_SCHEMA: dict = {
         "regimeP": "number|null — meta-labeler P(signal correct | regime)",
         "lead": "number|null — lead-lag score (>0 front-runs the tape)",
         "unusualVolume": "number|null — recent volume ratio vs 20d avg",
-        "portfolio": "'held' | 'related' | null — relation to the user's holdings",
+        "magnitude": "{lo, hi, point, bucket:'minor'|'notable'|'major', basis, confidence}|null "
+                     "— estimated move size band over ~2 days (a scale, not a prediction)",
+        "evidence": "Step[] — analytical why-chain {kind:'event'|'theme'|'link'|'target', label, detail, stat}",
+        "chain": "Node[] — full provenance: [{kind:'news', label, sources:[{name,url,reliability,primary}]}, ...evidence] "
+                 "(present on /watch/state + /stream alerts)",
+        "portfolio": "'owned' | 'owned-related' | 'watching' | 'watching-related' | null",
     },
     "read": {
         "source": "string — feed/channel name (e.g. 'EDGAR 8-K', 'GoogleNews:NVDA', 'CNBC')",
@@ -41,7 +46,7 @@ SIGNAL_SCHEMA: dict = {
         "url": "string — source article link",
         "body_fetched": "boolean — Tier-3 read the full article body",
         "via": "'' | 'asr' — capture method (banner/RSS vs transcribed audio)",
-        "portfolio_hit": "'held' | 'related' | null — touches the user's holdings",
+        "portfolio_hit": "portfolio tier | null — highest-rank holding tier the read touches",
     },
     "synthesis": {
         "brief": "string — one-line market read",
@@ -62,9 +67,12 @@ def api_catalog() -> dict:
             {"method": "GET", "path": "/stream", "desc": "SSE push of reads/alerts/quotes (event-driven)"},
             {"method": "GET", "path": "/watch/state", "desc": "latest reads + alerts (poll)"},
             {"method": "POST", "path": "/connect", "desc": "any news text -> affected stocks"},
-            {"method": "GET/POST", "path": "/portfolio", "desc": "get/set local holdings (private)"},
+            {"method": "GET/POST", "path": "/portfolio", "desc": "get/set local holdings — owned + watching (private)"},
+            {"method": "GET", "path": "/portfolio/exposure", "desc": "held + related names with the path back to a holding"},
             {"method": "GET", "path": "/brief", "desc": "daily brief + honest scorecard"},
-            {"method": "GET", "path": "/track-record", "desc": "logged calls + calibration"},
+            {"method": "GET", "path": "/ledger", "desc": "daily prediction ledger grouped by day"},
+            {"method": "POST", "path": "/ledger/settle", "desc": "grade yesterday's calls (1-day) vs real prices"},
+            {"method": "GET", "path": "/track-record", "desc": "logged calls + calibration (2-day)"},
             {"method": "GET", "path": "/signals/export", "desc": "CSV/JSON export of decided calls + outcomes"},
             {"method": "GET", "path": "/event-study/{ticker}", "desc": "abnormal return / CAR / p-value"},
             {"method": "GET", "path": "/storage", "desc": "disk usage + retention"},
