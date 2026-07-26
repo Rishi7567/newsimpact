@@ -78,7 +78,9 @@ export default function DailyLedger() {
   const grade = async () => {
     setBusy(true);
     setMsg(null);
-    const rep = await settleLedger(data?.settleable_date ?? undefined);
+    // no date → backend grades the most recent *gradeable* day (skips a not-yet-closed
+    // Friday over a weekend and grades the last real one instead).
+    const rep = await settleLedger();
     if (rep) {
       setMsg(
         rep.scored > 0
@@ -94,6 +96,7 @@ export default function DailyLedger() {
 
   if (!data) return null;
   const hasCalls = data.days.length > 0;
+  const canGrade = !!(data.settleable_date || data.latest_pending_date);
 
   return (
     <div className="rounded-lg border border-edge bg-panel p-3">
@@ -103,7 +106,7 @@ export default function DailyLedger() {
         </h3>
         <button
           onClick={grade}
-          disabled={busy || !data.settleable_date}
+          disabled={busy || !canGrade}
           className="rounded bg-accent px-2 py-1 text-[10px] font-bold text-accentInk transition-opacity hover:opacity-90 disabled:opacity-40"
           title={
             data.settleable_date
@@ -115,6 +118,12 @@ export default function DailyLedger() {
         </button>
       </div>
       {msg && <p className="mt-1.5 font-mono text-[11px] text-ink">{msg}</p>}
+      {data.waiting_for_close && (
+        <p className="mt-1.5 text-[10px] leading-snug text-warn/90">
+          Your most recent calls ({data.latest_pending_date}) settle at the next session — they
+          become gradeable after the next market close.
+        </p>
+      )}
       {hasCalls ? (
         <div className="mt-2 flex flex-col gap-1.5">
           {data.days.map((d) => (

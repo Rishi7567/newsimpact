@@ -13,6 +13,7 @@ honest, calibrated one. Its outcomes live in their own file so the two never mix
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import threading
@@ -50,27 +51,64 @@ def _by_day(records: list[dict]) -> dict[str, list[dict]]:
     return days
 
 
-def _prev_trading_date() -> str | None:
-    """The most recent past date (< today) that actually has logged calls."""
+def _next_trading_day(d: datetime.date) -> datetime.date:
+    """The next weekday after d (skips Sat/Sun; ignores market holidays — a holiday just
+    leaves those calls pending when the price fetch finds no close, never a wrong grade)."""
+    nd = d + datetime.timedelta(days=1)
+    while nd.weekday() >= 5:  # 5=Sat, 6=Sun
+        nd += datetime.timedelta(days=1)
+    return nd
+
+
+def _is_gradeable(date_str: str, today: datetime.date | None = None) -> bool:
+    """A day's 1-day calls can be graded once the NEXT trading session has fully closed —
+    i.e. the next trading day is strictly before today. On a Sunday, Friday's calls (whose
+    next session is Monday) are correctly not yet gradeable."""
+    today = today or datetime.date.today()
+    try:
+        d = datetime.date.fromisoformat(date_str)
+    except ValueError:
+        return False
+    return _next_trading_day(d) < today
+
+
+def _past_dates_desc() -> list[str]:
     from . import track_record
 
     today = time.strftime("%Y-%m-%d")
-    days = sorted({r.get("date") for r in track_record.all_records() if r.get("date")})
-    past = [d for d in days if d and d < today]
-    return past[-1] if past else None
+    days = sorted({r.get("date") for r in track_record.all_records() if r.get("date")}, reverse=True)
+    return [d for d in days if d and d < today]
 
 
-def settle(date: str | None = None, max_eval: int = 80) -> dict:
+def _prev_trading_date() -> str | None:
+    """The most recent past date (< today) that actually has logged calls."""
+    past = _past_dates_desc()
+    return past[0] if past else None
+
+
+def _target_date() -> str | None:
+    """The day the 'grade yesterday' button should settle: the most recent past day with
+    calls whose next session has already closed (so it's actually gradeable now)."""
+    today = datetime.date.today()
+    for d in _past_dates_desc():
+        if _is_gradeable(d, today):
+            return d
+    return None
+
+
+def settle(date: str | None = None, max_eval: int = 150) -> dict:
     """Grade one day's calls at the next-session horizon against real closes. `date`
-    defaults to the most recent past day with calls ("yesterday"). Idempotent: already
-    graded calls are reused; ungradeable ones (not enough closes yet) stay pending and
-    are never fabricated."""
+    defaults to the most recent *gradeable* past day (a day whose next session has closed —
+    so over a weekend it skips a not-yet-gradeable Friday and grades the last real one).
+    Idempotent: already graded calls are reused; ungradeable ones (not enough closes yet)
+    stay pending and are never fabricated."""
     from . import track_record
 
-    date = date or _prev_trading_date()
+    date = date or _target_date() or _prev_trading_date()
     if not date:
-        return {"date": None, "scored": 0, "hits": 0, "hit_rate": None,
-                "pending": 0, "calls": [], "note": "No past calls to grade yet."}
+        return {"date": None, "scored": 0, "hits": 0, "hit_rate": None, "total": 0,
+                "pending": 0, "calls": [], "headline": "No past calls to grade yet.",
+                "note": "No past calls to grade yet."}
 
     records = [r for r in track_record.all_records() if r.get("date") == date]
     with _lock:
@@ -156,11 +194,16 @@ def recent(days: int = 7) -> dict:
     grouped = _by_day(records)
     today = time.strftime("%Y-%m-%d")
     out_days = [_day_report(d, recs, outcomes) for d, recs in sorted(grouped.items(), reverse=True)]
-    settleable = _prev_trading_date()
+    target = _target_date()          # the day the button will actually grade now
+    latest_past = _prev_trading_date()
+    # a recent past day exists but nothing is gradeable yet (e.g. it's the weekend)
+    waiting = target is None and latest_past is not None
     return {
         "days": out_days,
         "today": today,
-        "settleable_date": settleable,  # the day the "grade" button targets by default
+        "settleable_date": target,          # gradeable target (button default)
+        "latest_pending_date": latest_past,  # most recent past day (may not be gradeable yet)
+        "waiting_for_close": waiting,
     }
 
 

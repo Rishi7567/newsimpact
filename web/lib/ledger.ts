@@ -28,7 +28,9 @@ export interface LedgerDay {
 export interface LedgerRecent {
   days: LedgerDay[];
   today: string;
-  settleable_date: string | null;
+  settleable_date: string | null; // most recent gradeable day (button target)
+  latest_pending_date?: string | null; // most recent past day (may not be gradeable yet)
+  waiting_for_close?: boolean; // a recent day exists but its session hasn't closed
 }
 
 /** The daily prediction ledger, grouped by day (read-only, no grading). */
