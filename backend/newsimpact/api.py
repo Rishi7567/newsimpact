@@ -257,6 +257,7 @@ def _warmup() -> None:
     step("ripple", lambda: __import__("newsimpact.ripple", fromlist=["neighbors"]).neighbors("NVDA"))
     step("leadlag", lambda: __import__("newsimpact.leadlag", fromlist=["_scores"])._scores())
     step("meta_labeler", lambda: __import__("newsimpact.meta_labeler", fromlist=["available"]).available())
+    step("calibration", lambda: __import__("newsimpact.calibration", fromlist=["fit"]).fit(force=True))
 
     def _sentiment_warm():
         from .sentiment_ensemble import analyze
@@ -715,6 +716,8 @@ def track_record_endpoint() -> dict:
         def _eval():
             try:
                 track_record.evaluate_pending()
+                from . import calibration
+                calibration.fit(force=True)  # self-tuning: refit once new outcomes land
             except Exception:
                 pass
             finally:

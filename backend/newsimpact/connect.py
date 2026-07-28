@@ -54,6 +54,7 @@ class Affected:
     unusualVolume: float | None = None  # recent volume ratio vs 20d avg (>=1.5 flagged)
     magnitude: dict | None = None  # Phase 3: {lo, hi, point, bucket, basis, confidence}
     evidence: list = field(default_factory=list)  # Phase 2: analytical why-chain steps
+    committed: bool = False  # selectivity (#1): a committed call vs a low-conviction "watch"
 
 
 def _theme_direction(text: str, tagged_events: list[dict] | None = None) -> tuple[int, float, str]:
@@ -89,6 +90,25 @@ def _confidence(relevance: float | None, corr: float) -> float:
     c = 0.5 * min(abs(corr) / 0.6, 1.0)
     c += 0.35 * relevance if relevance is not None else 0.2
     return round(min(0.85, c), 2)
+
+
+def _apply_selectivity(affected) -> None:
+    """The final confidence layer (#5 + #6 + #1): condition on where edge survives, map to
+    our calibrated (empirical) confidence, then gate into a committed 'call' vs a 'watch'.
+    Uncertain-direction names are never committed. All steps degrade to no-ops without data."""
+    from . import calibration, edge
+
+    for a in affected:
+        if a.direction not in ("up", "down"):
+            a.committed = False
+            continue
+        try:
+            conf, _reason = edge.condition(a.ticker, a.confidence, a.kind)
+            conf = calibration.calibrate(conf) or conf
+            a.confidence = round(min(0.95, max(0.05, conf)), 3)
+        except Exception:  # noqa: BLE001 — selectivity is a refinement, never fatal
+            pass
+        a.committed = calibration.is_committed(a.confidence)
 
 
 def _event_label(e: dict | None) -> str:
@@ -341,6 +361,9 @@ def connect(text: str) -> dict:
         novelty = novelty_score(text)
     except Exception:
         novelty = None
+
+    # ── Selectivity (#5 edge + #6 calibration + #1 gate) — the FINAL confidence ──────
+    _apply_selectivity(affected)
 
     # ── Phase 2/3: per-name evidence chain (the "why", inspectable) + magnitude band ──
     dir_txt = "up" if basket_dir > 0 else "down" if basket_dir < 0 else "unclear"
