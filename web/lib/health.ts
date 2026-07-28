@@ -2,7 +2,7 @@ const BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 export interface Health {
   status: "ok" | "degraded";
-  components: Record<string, boolean | number>;
+  components: Record<string, unknown>;
 }
 
 export async function getHealth(): Promise<Health | null> {

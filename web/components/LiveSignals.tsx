@@ -158,6 +158,20 @@ function AlertCard({ r }: { r: WatchRead }) {
         </div>
       )}
       <p className="mt-0.5 text-[10px] text-warn/90">{guidance(r)}</p>
+      {r.ai && (
+        <p className="mt-1 text-[11px]" title={`Optional AI second opinion (${r.ai.provider ?? "llm"}) — advisory only; it never changes our numbers or track record`}>
+          <span className="text-muted">🤖 AI read: </span>
+          {r.ai.direction === "unclear" ? (
+            <span className="text-muted">unclear</span>
+          ) : (
+            <span className={r.ai.direction === "down" ? "text-down" : "text-up"}>
+              {r.ai.direction === "down" ? "bearish ▼" : "bullish ▲"} ({Math.round(r.ai.confidence * 100)}%)
+            </span>
+          )}
+          {r.ai.rationale ? <span className="text-muted"> — {r.ai.rationale}</span> : null}
+          <span className="text-muted/70"> · advisory</span>
+        </p>
+      )}
       {r.affected.length > 0 && (() => {
         // Selectivity (#1): the committed "calls" are shown prominently; low-conviction /
         // uncertain names are grouped as "watching" (we abstain rather than guess).

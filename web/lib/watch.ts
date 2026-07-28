@@ -65,6 +65,12 @@ export interface WatchRead {
   body_fetched?: boolean; // Tier 3: full article body was read, not just the headline
   via?: string; // "" = banner OCR / RSS, "asr" = transcribed spoken audio
   portfolio_hit?: PortfolioTier; // highest-rank holding tier this alert touches
+  ai?: {
+    direction: "up" | "down" | "unclear";
+    confidence: number;
+    rationale?: string;
+    provider?: string;
+  }; // Phase C: optional advisory LLM read (only when a key/Ollama is set)
 }
 
 export interface Convergence {

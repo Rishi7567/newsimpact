@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useWall } from "@/lib/store";
 import { getHealth, type Health } from "@/lib/health";
 import { POWELL_SOURCE_ID } from "@/data/sources";
+import AiKeyModal from "./AiKeyModal";
 
 export default function Header() {
   const demoActive = useWall((s) => s.demoActive);
@@ -13,6 +14,8 @@ export default function Header() {
 
   const [health, setHealth] = useState<Health | null>(null);
   const [checked, setChecked] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const aiOn = (health?.components?.llm_scorer as { enabled?: boolean } | undefined)?.enabled === true;
   useEffect(() => {
     let stop = false;
     const tick = async () => {
@@ -65,7 +68,7 @@ export default function Header() {
           title={
             health
               ? Object.entries(health.components)
-                  .map(([k, v]) => `${k}: ${v}`)
+                  .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
                   .join("\n")
               : "backend offline (frontend-only mode)"
           }
@@ -73,6 +76,13 @@ export default function Header() {
           <span className={`h-1.5 w-1.5 rounded-full ${statusColor}`} />
           {statusLabel}
         </span>
+        <button
+          onClick={() => setAiOpen(true)}
+          className="rounded-md bg-panel2 px-2.5 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:bg-edge"
+          title="Add your own free AI key for an optional advisory read (stored locally)"
+        >
+          🤖 AI {aiOn ? <span className="text-up">on</span> : <span className="text-muted">off</span>}
+        </button>
         <button
           onClick={() => (demoActive ? stopDemo() : startDemo(POWELL_SOURCE_ID))}
           aria-pressed={demoActive}
@@ -86,6 +96,7 @@ export default function Header() {
           {demoActive ? "■ Stop" : "▶ Play golden path"}
         </button>
       </div>
+      <AiKeyModal open={aiOpen} onClose={() => setAiOpen(false)} />
     </header>
   );
 }
