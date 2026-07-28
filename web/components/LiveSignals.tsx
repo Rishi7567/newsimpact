@@ -7,6 +7,7 @@ import { getBrief, type DailyBrief } from "@/lib/brief";
 import { tierHitBadge, tierCardBorder, tierChip, bucketCls } from "@/lib/tiers";
 import ConvictionMeter from "./ConvictionMeter";
 import EvidenceGraph from "./EvidenceGraph";
+import Sparkle from "./Sparkle";
 import { SkeletonCard } from "./Skeleton";
 import EmptyState from "./EmptyState";
 
@@ -159,8 +160,9 @@ function AlertCard({ r }: { r: WatchRead }) {
       )}
       <p className="mt-0.5 text-[10px] text-warn/90">{guidance(r)}</p>
       {r.ai && (
-        <p className="mt-1 text-[11px]" title={`Optional AI second opinion (${r.ai.provider ?? "llm"}) — advisory only; it never changes our numbers or track record`}>
-          <span className="text-muted">🤖 AI read: </span>
+        <p className="mt-1 flex items-center gap-1 text-[11px]" title={`Optional AI second opinion (${r.ai.provider ?? "llm"}) — advisory only; it never changes our numbers or track record`}>
+          <Sparkle size={11} className="text-muted" />
+          <span className="text-muted">AI read: </span>
           {r.ai.direction === "unclear" ? (
             <span className="text-muted">unclear</span>
           ) : (
@@ -171,6 +173,27 @@ function AlertCard({ r }: { r: WatchRead }) {
           {r.ai.rationale ? <span className="text-muted"> — {r.ai.rationale}</span> : null}
           <span className="text-muted/70"> · advisory</span>
         </p>
+      )}
+      {r.affected.some((a) => a.earnings) && (
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {r.affected
+            .filter((a) => a.earnings)
+            .map((a) => {
+              const e = a.earnings!;
+              return (
+                <span
+                  key={`e-${a.ticker}`}
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                    e.beat ? "bg-up/15 text-up" : "bg-down/15 text-down"
+                  }`}
+                  title={`Reported ${e.reported_eps} EPS vs ${e.estimate_eps} estimate (${e.date})`}
+                >
+                  📊 {a.ticker} {e.beat ? "beat" : "miss"}
+                  {e.surprise_pct != null ? ` ${e.surprise_pct > 0 ? "+" : ""}${e.surprise_pct}%` : ""}
+                </span>
+              );
+            })}
+        </div>
       )}
       {r.affected.length > 0 && (() => {
         // Selectivity (#1): the committed "calls" are shown prominently; low-conviction /

@@ -5,6 +5,7 @@ import { useWall } from "@/lib/store";
 import { getHealth, type Health } from "@/lib/health";
 import { POWELL_SOURCE_ID } from "@/data/sources";
 import AiKeyModal from "./AiKeyModal";
+import Sparkle from "./Sparkle";
 
 export default function Header() {
   const demoActive = useWall((s) => s.demoActive);
@@ -78,10 +79,13 @@ export default function Header() {
         </span>
         <button
           onClick={() => setAiOpen(true)}
-          className="rounded-md bg-panel2 px-2.5 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:bg-edge"
+          className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+            aiOn ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-panel2 text-muted hover:bg-edge"
+          }`}
           title="Add your own free AI key for an optional advisory read (stored locally)"
         >
-          🤖 AI {aiOn ? <span className="text-up">on</span> : <span className="text-muted">off</span>}
+          <Sparkle size={13} />
+          AI {aiOn ? <span className="text-up">on</span> : <span className="opacity-70">off</span>}
         </button>
         <button
           onClick={() => (demoActive ? stopDemo() : startDemo(POWELL_SOURCE_ID))}

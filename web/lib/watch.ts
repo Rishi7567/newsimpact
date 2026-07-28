@@ -46,6 +46,13 @@ export interface WatchAffected {
   chain?: ChainNode[]; // full provenance incl. the news source node (from /watch/state)
   committed?: boolean; // selectivity (#1): a committed call vs a low-conviction "watch"
   momentum?: "follow" | "fade" | "neutral"; // Phase B: fresh→follow, stale→fade
+  earnings?: {
+    reported_eps: number;
+    estimate_eps: number;
+    surprise_pct: number | null;
+    beat: boolean;
+    date: string;
+  }; // Phase D: latest beat/miss vs estimate (on earnings alerts)
 }
 
 export interface WatchRead {

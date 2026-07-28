@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getLlmSettings, setLlmKey, clearLlmKey, type LlmSettings } from "@/lib/settings";
+import Sparkle from "./Sparkle";
 
 // Phase C — friction-free AI setup. Paste your own free key here and the app stores it in a
 // private, git-ignored file on YOUR machine and turns on the optional "AI read" — no code
@@ -82,7 +83,9 @@ export default function AiKeyModal({ open, onClose }: { open: boolean; onClose: 
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-ink">🤖 AI read (optional)</h2>
+          <h2 className="flex items-center gap-1.5 text-sm font-bold text-ink">
+            <Sparkle size={15} className="text-accent" /> AI read (optional)
+          </h2>
           <button
             onClick={onClose}
             className="rounded px-2 py-0.5 text-muted hover:bg-edge focus:outline-none focus:ring-1 focus:ring-accent"
