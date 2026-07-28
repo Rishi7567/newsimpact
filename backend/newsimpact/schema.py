@@ -9,14 +9,17 @@ the raw OpenAPI at /openapi.json.
 from __future__ import annotations
 
 SIGNAL_SCHEMA: dict = {
-    "version": "1.1",
+    "version": "1.2",
     "description": "NewsImpact signal contract — the shape of watcher reads/alerts served "
                    "by GET /watch/state and the GET /stream SSE feed.",
     "affected": {
         "ticker": "string — the affected symbol",
         "name": "string — company/instrument name",
         "direction": "'up' | 'down' | 'uncertain'",
-        "confidence": "number 0..1 — calibrated confidence (uncertain = abstain)",
+        "confidence": "number 0..1 — CALIBRATED confidence (edge-conditioned + mapped to our "
+                      "own empirical hit-rate); 'uncertain' direction = abstain",
+        "committed": "boolean — true = a committed call (confidence >= conviction threshold); "
+                     "false = 'watching' (low-conviction / abstain). Selective prediction.",
         "discovery": "'named' | 'ripple-graph' | 'supply-chain' | 'statistical' | "
                      "'semantic' | 'co-mention' | 'theme-proxy' | 'fast-gate'",
         "basis": "string — plain-English reason",

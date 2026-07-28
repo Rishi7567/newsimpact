@@ -226,17 +226,32 @@ def summary() -> dict:
                 "avg_confidence": round(sum(r["confidence"] for r, _o in sub) / len(sub), 3),
             })
     recent = [{**r, **o} for r, o in sorted(evaluated, key=lambda x: -x[0]["ts"])[:10]]
+
+    # Selectivity (#1): the honest headline — accuracy on the CONFIDENT subset only.
+    from . import calibration
+    thr = calibration.threshold()
+    committed = [(r, o) for r, o in evaluated if float(r.get("confidence", 0)) >= thr]
+    chits = sum(1 for _r, o in committed if o["correct"])
+
     return {
         "signals_logged": len(recs),
         "evaluated": len(evaluated),
         "pending": len(recs) - len(evaluated),
         "hits": hits,
         "hit_rate": round(hits / len(evaluated), 3) if evaluated else None,
+        "high_conviction": {
+            "threshold": thr,
+            "evaluated": len(committed),
+            "hits": chits,
+            "hit_rate": round(chits / len(committed), 3) if committed else None,
+        },
+        "calibration_status": calibration.status(),
         "horizon_trading_days": _HORIZON_TRADING_DAYS,
         "calibration": bins,
         "recent": recent,
-        "note": ("Directional calls at a 2-trading-day horizon. ~55-60% is the honest "
-                 "ceiling (markets are near-efficient); losses are logged with the wins."),
+        "note": ("Directional calls at a 2-trading-day horizon. We ABSTAIN below the "
+                 "conviction line and report accuracy on the committed calls too. ~55-60% "
+                 "is the honest ceiling; losses are logged with the wins."),
     }
 
 

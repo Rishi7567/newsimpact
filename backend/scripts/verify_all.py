@@ -177,17 +177,60 @@ def main() -> None:
                 f"chain len={len(chain)} src={len(chain[0]['sources'])}")
     check("magnitude + provenance chain", magnitude_and_provenance)
 
+    def selectivity():
+        import os as _os
+        import tempfile as _tmp
+
+        from newsimpact import calibration, edge, track_record as tr
+        # #5 edge conditioning: mega-cap/ETF down-weighted, bounded, high-vol not down-weighted
+        fa, _ra = edge.factor("AAPL", "stock")
+        fe, _re = edge.factor("SPY", "etf")
+        assert fa <= 0.95 and fe <= 0.95
+        adj, _r = edge.condition("AAPL", 0.7, "stock")
+        assert 0.05 <= adj < 0.7  # down-weighted + bounded
+        # #6 calibration: identity on an empty log (never calibrate on noise)
+        d = _tmp.mkdtemp()
+        tr._reset_for_tests(_os.path.join(d, "r.jsonl"), _os.path.join(d, "o.json"))
+        calibration._reset_for_tests()
+        st = calibration.fit(force=True)
+        assert st["fitted"] is False and abs(calibration.calibrate(0.72) - 0.72) < 1e-6
+        # #1 conviction gate
+        thr = calibration.threshold()
+        assert calibration.is_committed(thr) and not calibration.is_committed(thr - 0.2)
+        # restore real paths + refit
+        backend = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+        tr._reset_for_tests(_os.path.join(backend, "data", "track_record.jsonl"),
+                            _os.path.join(backend, "data", "track_outcomes.json"))
+        calibration.fit(force=True)
+        # fitted map (if any) must be monotonic + bounded
+        bins = calibration.status().get("bins") or []
+        vals = [b["calibrated"] for b in bins]
+        assert all(0.05 <= v <= 0.95 for v in vals)
+        assert all(vals[i] <= vals[i + 1] + 1e-9 for i in range(len(vals) - 1))
+        return f"edge AAPL x{fa} SPY x{fe}; calib identity-when-empty OK; threshold={thr}"
+    check("selectivity (edge + calibration + gate)", selectivity)
+
     def daily_brief():
-        from newsimpact import brief
-        alerts = [{"score": 0.9, "text": "Nvidia cuts guidance",
-                   "affected": [{"ticker": "NVDA", "direction": "down", "confidence": 0.7}]}]
-        b = brief.brief(alerts)
-        assert b["count"] == 1 and "NVDA" in b["lines"][0]
-        sc = brief.scorecard()
-        assert set(("scored", "hits", "hit_rate", "headline")) <= set(sc)
-        d = brief.daily(alerts)
-        assert "brief" in d and "scorecard" in d
-        return f"brief={b['count']} item, scorecard scored={sc['scored']}"
+        import os as _os
+        import tempfile as _tmp
+
+        from newsimpact import brief, portfolio as _pf
+        # isolate: no holdings, so the brief runs in non-portfolio mode (deterministic)
+        _pf._reset_for_tests(_os.path.join(_tmp.gettempdir(), "verify_brief_pf.json"))
+        try:
+            alerts = [{"score": 0.9, "text": "Nvidia cuts guidance",
+                       "affected": [{"ticker": "NVDA", "direction": "down", "confidence": 0.7}]}]
+            b = brief.brief(alerts)
+            assert b["count"] == 1 and "NVDA" in b["lines"][0]
+            sc = brief.scorecard()
+            assert set(("scored", "hits", "hit_rate", "headline",
+                        "committed_scored", "committed_hit_rate")) <= set(sc)
+            d = brief.daily(alerts)
+            assert "brief" in d and "scorecard" in d
+            return f"brief={b['count']} item, scorecard scored={sc['scored']}"
+        finally:
+            backend = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+            _pf._reset_for_tests(_os.path.join(backend, "data", "portfolio.json"))
     check("daily brief + scorecard", daily_brief)
 
     def daily_ledger():
@@ -199,15 +242,18 @@ def main() -> None:
         d = _tmp.mkdtemp()
         tr._reset_for_tests(_os.path.join(d, "rec.jsonl"), _os.path.join(d, "out.json"))
         ledger._reset_for_tests(_os.path.join(d, "led.json"))
-        ts = _time.time() - 86400  # a call logged "yesterday"
+        ts = _time.time() - 4 * 86400  # a call logged a few days ago
+        logged_date = _time.strftime("%Y-%m-%d", _time.localtime(ts))
         tr.record_signals([{"ticker": "NVDA", "direction": "up", "confidence": 0.7}],
                           "CNBC", "test headline", ts)
-        rec = ledger.recent(days=7)
-        assert rec["days"] and rec["days"][0]["total"] == 1
-        assert rec["settleable_date"] == rec["days"][0]["date"]
-        # settle with no date resolves to the previous day with calls (network-free path
-        # when nothing is gradeable yet: pending, never fabricated)
-        rep = ledger.settle(date=rec["settleable_date"])
+        rec = ledger.recent(days=10)
+        # the logged day is grouped with exactly our one call
+        day = next((x for x in rec["days"] if x["date"] == logged_date), None)
+        assert day is not None and day["total"] == 1
+        # settleable target is a past gradeable day (or None if it's a weekend) — both valid
+        assert rec["settleable_date"] is None or rec["settleable_date"] < rec["today"]
+        # settle a specific past day: well-formed report (pending never fabricated)
+        rep = ledger.settle(date=logged_date)
         assert set(("date", "scored", "hits", "pending", "calls")) <= set(rep)
         backend = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
         tr._reset_for_tests(_os.path.join(backend, "data", "track_record.jsonl"),

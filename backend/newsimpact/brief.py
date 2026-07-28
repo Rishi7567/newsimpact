@@ -91,17 +91,33 @@ def scorecard(days: int = 3, portfolio_only: bool = True) -> dict:
     n = len(rows)
     hits = sum(1 for _r, o in rows if o.get("correct"))
     recent = sorted(rows, key=lambda x: -x[1].get("evaluated_at", 0))[:8]
+
+    # Selectivity (#1): report the committed (high-conviction) subset separately.
+    from . import calibration
+    thr = calibration.threshold()
+    committed = [(r, o) for r, o in rows if float(r.get("confidence", 0)) >= thr]
+    cn = len(committed)
+    chits = sum(1 for _r, o in committed if o.get("correct"))
+
+    if cn:
+        headline = (f"On the calls we committed to: {chits}/{cn} correct"
+                    + (" on your holdings" if have_pf else ""))
+    elif n:
+        headline = f"Recent calls: {hits}/{n} correct" + (" on your holdings" if have_pf else "")
+    else:
+        headline = "No calls resolved in this window yet"
+
     return {
         "window_days": days,
         "portfolio_scoped": have_pf,
         "scored": n,
         "hits": hits,
         "hit_rate": round(hits / n, 3) if n else None,
-        "headline": (
-            f"Recent calls: {hits}/{n} correct"
-            + (" on your holdings" if have_pf else "")
-            if n else "No calls resolved in this window yet"
-        ),
+        "committed_scored": cn,
+        "committed_hits": chits,
+        "committed_hit_rate": round(chits / cn, 3) if cn else None,
+        "conviction_threshold": thr,
+        "headline": headline,
         "recent": [
             {"ticker": r["ticker"], "direction": r["direction"],
              "confidence": r.get("confidence"),
