@@ -56,6 +56,7 @@ class Affected:
     evidence: list = field(default_factory=list)  # Phase 2: analytical why-chain steps
     committed: bool = False  # selectivity (#1): a committed call vs a low-conviction "watch"
     momentum: str = "neutral"  # Phase B follow/fade: 'follow' (fresh) | 'fade' (stale) | 'neutral'
+    earnings: dict | None = None  # Phase D: latest beat/miss vs estimate (filled on earnings alerts)
 
 
 def _theme_direction(text: str, tagged_events: list[dict] | None = None) -> tuple[int, float, str]:

@@ -274,6 +274,23 @@ def main() -> None:
         return "scorer no-op without key; validation + masking + provider-switch OK"
     check("optional LLM scorer + key store (#3)", llm_scorer)
 
+    def earnings_surprise():
+        from newsimpact import earnings as E
+        from newsimpact.watcher import Watcher
+        # earnings-related detection (events + keywords), and non-triggers
+        assert Watcher._earnings_related("Apple Q3 earnings, EPS beats estimates", []) is True
+        assert Watcher._earnings_related("x", [{"type": "guidance_cut"}]) is True
+        assert Watcher._earnings_related("Oil surges on OPEC cut", []) is False
+        # summary_line formatting on synthetic data (no network)
+        d = {"reported_eps": 2.01, "estimate_eps": 1.94, "surprise_pct": 3.46,
+             "beat": True, "date": "2026-04-30"}
+        line = E.summary_line("AAPL", d)
+        assert "beat" in line and "+3.5%" in line and "2.01" in line
+        # graceful on a bogus ticker (network-tolerant: None either way)
+        assert E.latest_surprise("ZZZZNOTREAL") is None
+        return "detection + surprise formatting OK"
+    check("earnings surprise (#4)", earnings_surprise)
+
     def daily_brief():
         import os as _os
         import tempfile as _tmp

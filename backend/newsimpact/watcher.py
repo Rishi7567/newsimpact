@@ -136,6 +136,7 @@ class Watcher:
         self._proc_lock = threading.Lock()     # RSS thread + OCR sweep thread share state
         self._enrich_sem = threading.BoundedSemaphore(4)  # cap concurrent Tier-3 fetches
         self._ai_sem = threading.BoundedSemaphore(2)      # cap concurrent advisory LLM calls
+        self._earn_sem = threading.BoundedSemaphore(2)    # cap concurrent earnings-surprise fetches
 
     def _changed(self) -> None:
         if self._on_change is not None:
@@ -217,6 +218,40 @@ class Watcher:
                 pass
             finally:
                 self._ai_sem.release()
+
+        threading.Thread(target=_run, daemon=True).start()
+
+    @staticmethod
+    def _earnings_related(text: str, events: list) -> bool:
+        et = {e.get("type") for e in (events or [])}
+        if et & {"earnings_beat", "earnings_miss", "guidance_raise", "guidance_cut"}:
+            return True
+        t = (text or "").lower()
+        return "earnings" in t or " eps" in t or "quarterly results" in t or "quarterly profit" in t
+
+    def _spawn_earnings(self, r: Read) -> None:
+        """Phase D, async: attach the latest beat/miss vs. estimate to the NAMED companies in
+        an earnings alert. Off the lock (yfinance is slow); cached; graceful."""
+        if not self._earn_sem.acquire(blocking=False):
+            return
+
+        def _run():
+            try:
+                from . import earnings
+
+                names = [a for a in (r.affected or []) if a.get("order") == "first"][:3]
+                changed = False
+                for a in names:
+                    data = earnings.latest_surprise(a.get("ticker", ""))  # network, cached
+                    if data:
+                        a["earnings"] = data
+                        changed = True
+                if changed:
+                    self._changed()
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                self._earn_sem.release()
 
         threading.Thread(target=_run, daemon=True).start()
 
@@ -352,6 +387,9 @@ class Watcher:
             # Phase C: optional advisory LLM directional read — async, off the lock.
             if llm_score.available():
                 self._spawn_ai_score(r, text, _brain_context(c))
+            # Phase D: earnings surprise (beat/miss vs estimate) on earnings-related alerts.
+            if self._earnings_related(text, r.events):
+                self._spawn_earnings(r)
             self.alerts.append(r)
             # B5: log every decided call BEFORE the outcome is known — the live
             # track record that makes our accuracy claims checkable.
