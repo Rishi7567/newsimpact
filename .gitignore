@@ -38,6 +38,8 @@ backend/data/custom_feeds.json
 # ─── Working notes / research / design drafts (kept local, not published) ───
 SESSION-STATE.md
 PLAN-portfolio-provenance.md
+PLAN-selectivity.md
+backend/data/calibration.json
 RESUME-STRATEGY.md
 MOAT.md
 ACCURACY.md

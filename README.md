@@ -84,6 +84,9 @@ enhancements, and the app degrades gracefully without any of them.
 |---|---|
 | **Event study** | Every "news → stock" claim backed by abnormal return, t-stat, and p-value on real prices |
 | **Live track record** | Every call logged *before* the outcome, scored against real prices, with calibration — losses shown |
+| **Selective prediction** | A conviction line splits **committed calls** from **"watching"** (low-conviction); accuracy is reported on the committed subset — *say less, be right more often* |
+| **Self-calibrating confidence** | "70%" is mapped to our **own** empirical hit-rate (shrunk + monotonic, learned from resolved calls) — it gets truer over time |
+| **Edge-conditioning** | Confidence is down-weighted on mega-caps/ETFs (news priced in fast) and up-weighted where post-news drift survives (smaller, higher-volatility names) |
 | **Abstention** | Says "uncertain" instead of guessing when the evidence is weak |
 
 ### Performance, UI & operations

@@ -44,6 +44,7 @@ export interface WatchAffected {
   magnitude?: Magnitude | null; // estimated move-size band
   evidence?: ChainNode[]; // analytical why-steps (event → theme → link → target)
   chain?: ChainNode[]; // full provenance incl. the news source node (from /watch/state)
+  committed?: boolean; // selectivity (#1): a committed call vs a low-conviction "watch"
 }
 
 export interface WatchRead {

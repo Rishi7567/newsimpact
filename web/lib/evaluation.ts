@@ -40,6 +40,19 @@ export interface TrackRecord {
   pending: number;
   hits: number;
   hit_rate: number | null;
+  high_conviction?: {
+    threshold: number;
+    evaluated: number;
+    hits: number;
+    hit_rate: number | null;
+  };
+  calibration_status?: {
+    fitted: boolean;
+    samples: number;
+    min_samples: number;
+    threshold: number;
+    note: string;
+  };
   horizon_trading_days: number;
   calibration: { bucket: string; n: number; hit_rate: number; avg_confidence: number }[];
   recent: {

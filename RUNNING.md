@@ -83,6 +83,21 @@ $env:NEWSIMPACT_ASR_MODEL = "base.en"      # tiny.en (laptop) | base.en | small.
 $env:NEWSIMPACT_SEC_UA = "MyApp/1.0 (you@example.com)"
 ```
 
+### Trust through selectivity (calibration + conviction)
+
+The engine is deliberately **selective**: rather than call a coin-flip on every headline, it
+**abstains** below a conviction line and reports how accurate the calls it *does* commit to are.
+
+- Each affected name is split into **Calls** (committed) vs **Watching** (low-conviction) in the
+  Signals panel; the Proof tab shows the **committed-only hit-rate** next to the overall one.
+- Confidence is **self-calibrating**: mapped to our own empirical hit-rate from resolved calls
+  (shrunk toward face value + monotonic; stays uncalibrated until ~50 calls resolve).
+- Confidence is **edge-conditioned**: down-weighted on mega-caps/ETFs, up-weighted where drift survives.
+
+```powershell
+$env:NEWSIMPACT_CONVICTION = "0.6"   # the call/abstain line (0.5–0.95; default 0.60)
+```
+
 ### Storage & retention (safe to run 24/7)
 
 The app keeps its footprint tiny — runtime data is bounded and everything stays local.

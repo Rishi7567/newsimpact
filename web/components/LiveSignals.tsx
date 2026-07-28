@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useWall } from "@/lib/store";
-import type { WatchRead } from "@/lib/watch";
+import type { WatchRead, WatchAffected } from "@/lib/watch";
 import { getBrief, type DailyBrief } from "@/lib/brief";
 import { tierHitBadge, tierCardBorder, tierChip, bucketCls } from "@/lib/tiers";
 import ConvictionMeter from "./ConvictionMeter";
@@ -45,6 +45,35 @@ function sourceBadge(r: WatchRead): { label: string; cls: string; title: string 
       ? { label: "🎙 HEARD ON-AIR", cls: "bg-down/15 text-down", title: "transcribed from spoken broadcast audio (ASR)" }
       : { label: "ON-AIR", cls: "bg-down/15 text-down", title: "read from the on-screen banner (OCR)" };
   return { label: "WIRE", cls: "bg-down/15 text-down", title: "newswire" };
+}
+
+function AffectedChip({ a, dim }: { a: WatchAffected; dim: boolean }) {
+  const chip = tierChip(a.portfolio);
+  const m = a.magnitude;
+  return (
+    <span
+      className={`rounded px-1.5 py-0.5 font-mono text-[12px] ${chip.ring} ${dim ? "opacity-60" : ""}`}
+      title={
+        a.committed
+          ? `Committed call · ${Math.round(a.confidence * 100)}% calibrated confidence${m ? ` · ${m.basis}` : ""}`
+          : a.direction === "uncertain"
+            ? a.basis || "Direction abstained"
+            : `Low conviction (${Math.round(a.confidence * 100)}%) — watching, not calling`
+      }
+    >
+      <span className="text-ink">{a.ticker}</span>{" "}
+      <span className={color(a.direction)}>{arrow(a.direction)}</span>
+      {a.direction !== "uncertain" && (
+        <span className="ml-1 text-[9px] text-muted">{Math.round(a.confidence * 100)}%</span>
+      )}
+      {m && a.direction !== "uncertain" && (
+        <span className={`ml-1 text-[10px] ${bucketCls(m.bucket)}`}>
+          ~{m.lo}–{m.hi}%
+        </span>
+      )}
+      {chip.glyph && <span className={chip.glyphCls}> {chip.glyph}</span>}
+    </span>
+  );
 }
 
 function AlertCard({ r }: { r: WatchRead }) {
@@ -114,36 +143,40 @@ function AlertCard({ r }: { r: WatchRead }) {
         </div>
       )}
       <p className="mt-0.5 text-[10px] text-warn/90">{guidance(r)}</p>
-      {r.affected.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {r.affected.map((a) => {
-            const chip = tierChip(a.portfolio);
-            const m = a.magnitude;
-            return (
-              <span
-                key={a.ticker}
-                className={`rounded px-1.5 py-0.5 font-mono text-[12px] ${chip.ring}`}
-                title={
-                  m
-                    ? `${m.basis}`
-                    : a.portfolio
-                      ? "Connected to your holdings"
-                      : a.basis || undefined
-                }
-              >
-                <span className="text-ink">{a.ticker}</span>{" "}
-                <span className={color(a.direction)}>{arrow(a.direction)}</span>
-                {m && a.direction !== "uncertain" && (
-                  <span className={`ml-1 text-[10px] ${bucketCls(m.bucket)}`}>
-                    ~{m.lo}–{m.hi}%
-                  </span>
-                )}
-                {chip.glyph && <span className={chip.glyphCls}> {chip.glyph}</span>}
-              </span>
-            );
-          })}
-        </div>
-      )}
+      {r.affected.length > 0 && (() => {
+        // Selectivity (#1): the committed "calls" are shown prominently; low-conviction /
+        // uncertain names are grouped as "watching" (we abstain rather than guess).
+        const calls = r.affected.filter((a) => a.committed);
+        const watching = r.affected.filter((a) => !a.committed);
+        return (
+          <div className="mt-1.5 flex flex-col gap-1.5">
+            {calls.length > 0 && (
+              <div>
+                <span className="text-[9px] font-bold uppercase tracking-widest text-up">
+                  Calls ({calls.length})
+                </span>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {calls.map((a) => (
+                    <AffectedChip key={a.ticker} a={a} dim={false} />
+                  ))}
+                </div>
+              </div>
+            )}
+            {watching.length > 0 && (
+              <div>
+                <span className="text-[9px] font-bold uppercase tracking-widest text-muted">
+                  Watching ({watching.length}) · low conviction
+                </span>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {watching.map((a) => (
+                    <AffectedChip key={a.ticker} a={a} dim={true} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
       {explainable.length > 0 && (
         <div className="mt-1.5">
           <button
@@ -248,14 +281,21 @@ export default function LiveSignals() {
             <span className="text-[11px] font-semibold uppercase tracking-widest text-accent">
               ☀ Daily brief
             </span>
-            {brief.scorecard.scored > 0 && brief.scorecard.hit_rate != null && (
+            {brief.scorecard.committed_scored > 0 && brief.scorecard.committed_hit_rate != null ? (
+              <span
+                className={`font-mono text-[11px] ${brief.scorecard.committed_hit_rate >= 0.5 ? "text-up" : "text-down"}`}
+                title={`Accuracy on the calls we committed to (confidence ≥ ${Math.round(brief.scorecard.conviction_threshold * 100)}%). ${brief.scorecard.scored} scored overall.`}
+              >
+                {brief.scorecard.committed_hits}/{brief.scorecard.committed_scored} committed
+              </span>
+            ) : brief.scorecard.scored > 0 && brief.scorecard.hit_rate != null ? (
               <span
                 className={`font-mono text-[11px] ${brief.scorecard.hit_rate >= 0.5 ? "text-up" : "text-down"}`}
                 title="How your recent calls actually turned out (real prices, losses included)"
               >
                 {brief.scorecard.hits}/{brief.scorecard.scored} correct
               </span>
-            )}
+            ) : null}
           </div>
           <p className="mt-1 text-[12px] text-ink">{brief.brief.headline}</p>
           {brief.brief.lines.length > 0 && (

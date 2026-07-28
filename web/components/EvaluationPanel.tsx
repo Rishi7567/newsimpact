@@ -104,6 +104,32 @@ export default function EvaluationPanel() {
               </b>{" "}
               on <b>{tr.evaluated}</b> scored calls
               <span className="text-muted"> · {tr.pending} pending</span>
+              {tr.high_conviction && tr.high_conviction.evaluated > 0 && (
+                <div className="mt-1 rounded bg-bg px-2 py-1 text-[12px]">
+                  <span className="text-muted">committed calls (≥{Math.round(tr.high_conviction.threshold * 100)}%): </span>
+                  <b
+                    className={
+                      tr.high_conviction.hit_rate != null && tr.high_conviction.hit_rate >= 0.5
+                        ? "text-up"
+                        : "text-down"
+                    }
+                  >
+                    {tr.high_conviction.hit_rate != null
+                      ? `${(tr.high_conviction.hit_rate * 100).toFixed(0)}%`
+                      : "—"}
+                  </b>{" "}
+                  <span className="text-muted">
+                    ({tr.high_conviction.hits}/{tr.high_conviction.evaluated}) — we abstain on the rest
+                  </span>
+                </div>
+              )}
+              {tr.calibration_status && (
+                <div className="mt-1 text-[10px] leading-snug text-muted/80">
+                  {tr.calibration_status.fitted
+                    ? `Confidence is self-calibrating from ${tr.calibration_status.samples} resolved calls.`
+                    : `Calibration starts once ${tr.calibration_status.min_samples}+ calls resolve (now ${tr.calibration_status.samples}).`}
+                </div>
+              )}
               {tr.calibration.length > 0 && (
                 <div className="mt-1.5 flex flex-col gap-1">
                   {tr.calibration.map((b) => (

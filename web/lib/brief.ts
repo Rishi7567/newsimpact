@@ -12,6 +12,10 @@ export interface DailyBrief {
     scored: number;
     hits: number;
     hit_rate: number | null;
+    committed_scored: number;
+    committed_hits: number;
+    committed_hit_rate: number | null;
+    conviction_threshold: number;
     portfolio_scoped: boolean;
     headline: string;
     recent: {
