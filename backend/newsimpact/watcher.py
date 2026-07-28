@@ -93,6 +93,7 @@ class Read:
     url: str = ""        # source article link (enables Tier-3 body fetch)
     body_fetched: bool = False  # Tier 3: full article body was read + re-tagged
     via: str = ""        # capture method: "" (banner OCR / RSS) | "asr" (spoken audio)
+    ai: dict | None = None  # Phase C: optional advisory LLM read {direction, confidence, rationale}
 
 
 def _relevant(text: str) -> bool:
@@ -134,6 +135,7 @@ class Watcher:
         self._by_key: dict[str, Read] = {}     # dedup key -> original Read (for corroboration)
         self._proc_lock = threading.Lock()     # RSS thread + OCR sweep thread share state
         self._enrich_sem = threading.BoundedSemaphore(4)  # cap concurrent Tier-3 fetches
+        self._ai_sem = threading.BoundedSemaphore(2)      # cap concurrent advisory LLM calls
 
     def _changed(self) -> None:
         if self._on_change is not None:
@@ -192,6 +194,29 @@ class Watcher:
                 pass
             finally:
                 self._enrich_sem.release()
+
+        threading.Thread(target=_run, daemon=True).start()
+
+    def _spawn_ai_score(self, r: Read, text: str, context: str) -> None:
+        """Phase C, async: an OPTIONAL advisory LLM read of the headline, OFF the scheduler
+        lock (a 30s network/inference call must never block Tier-0 polling). Semaphore-capped;
+        merges its result in place and wakes the UI. Never affects the logged track record."""
+        if not self._ai_sem.acquire(blocking=False):
+            return  # at capacity — skip the advisory read for this alert
+
+        def _run():
+            try:
+                from . import llm_score
+
+                s = llm_score.score(text, context)  # network/inference — outside any lock
+                if s:
+                    with self._proc_lock:
+                        r.ai = s
+                    self._changed()
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                self._ai_sem.release()
 
         threading.Thread(target=_run, daemon=True).start()
 
@@ -321,9 +346,12 @@ class Watcher:
             if url and _article_enabled():
                 self._spawn_article_enrich(r, text, url)
 
-            from . import trader_brain
+            from . import llm_score, trader_brain
             if trader_brain.available():
                 r.brain = trader_brain.reason(text, _brain_context(c))
+            # Phase C: optional advisory LLM directional read — async, off the lock.
+            if llm_score.available():
+                self._spawn_ai_score(r, text, _brain_context(c))
             self.alerts.append(r)
             # B5: log every decided call BEFORE the outcome is known — the live
             # track record that makes our accuracy claims checkable.

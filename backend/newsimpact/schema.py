@@ -51,6 +51,8 @@ SIGNAL_SCHEMA: dict = {
         "url": "string — source article link",
         "body_fetched": "boolean — Tier-3 read the full article body",
         "via": "'' | 'asr' — capture method (banner/RSS vs transcribed audio)",
+        "ai": "{direction, confidence, rationale, provider} | null — OPTIONAL advisory LLM read "
+              "(only when a key/Ollama is set); advisory, never changes the logged track record",
         "portfolio_hit": "portfolio tier | null — highest-rank holding tier the read touches",
     },
     "synthesis": {

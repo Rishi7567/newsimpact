@@ -282,6 +282,11 @@ from contextlib import asynccontextmanager  # noqa: E402
 
 @asynccontextmanager
 async def _lifespan(app):
+    try:  # apply any locally-saved AI key (set via the UI) before serving
+        from . import settings_store
+        settings_store.load_into_env()
+    except Exception:
+        pass
     threading.Thread(target=_warmup, daemon=True).start()
     yield
 
@@ -318,6 +323,8 @@ def health() -> dict:
         "realtime_connected": bool(realtime._state.get("connected")),
         "llm_brain": bool(os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY")),
     }
+    from . import llm_score
+    components["llm_scorer"] = llm_score.status()  # Phase C: optional advisory read
     poller = _watch_state.get("poller")  # type: ignore
     if poller is not None:
         components["ingest"] = poller.stats()
@@ -445,6 +452,15 @@ def _synthesize(alerts: list) -> dict:
                         "direction": d, "confidence": round(conf * 0.9, 3),
                         "reliability": reliability(s)})
                     srcs[a["ticker"]].add(s)
+        # Phase C: fold the OPTIONAL advisory LLM read in as one modest voter (agreement
+        # lifts conviction, conflict lowers it). Advisory only — never touches the track record.
+        ai = getattr(r, "ai", None)
+        if ai and ai.get("direction") in ("up", "down"):
+            aic = round(min(0.9, float(ai.get("confidence", 0.5))), 3)
+            for a in getattr(r, "affected", []) or []:
+                if a.get("direction") in ("up", "down"):
+                    ev[a["ticker"]].append({"direction": ai["direction"],
+                                            "confidence": aic, "reliability": 0.6})
 
     conv = []
     for tk, evidence in ev.items():
@@ -579,6 +595,42 @@ class PortfolioRequest(BaseModel):
     owned: list[str] | None = None
     watching: list[str] | None = None
     tickers: list[str] | None = None  # legacy alias for owned
+
+
+class LlmKeyRequest(BaseModel):
+    """Phase C — set the optional AI provider from the UI (stored locally, never committed)."""
+    provider: str                 # 'gemini' | 'groq' | 'ollama'
+    key: str | None = None        # for gemini/groq
+    model: str | None = None      # for ollama
+    host: str | None = None       # for ollama (optional)
+
+
+@app.get("/settings/llm")
+def settings_llm_get() -> dict:
+    """Current AI-scorer status (masked — never returns the raw key)."""
+    from . import settings_store
+
+    return settings_store.status()
+
+
+@app.post("/settings/llm")
+def settings_llm_set(req: LlmKeyRequest) -> dict:
+    """Save the user's own AI key/model from the app. Stored in a git-ignored local file
+    on this machine and applied live (no restart). The key is never echoed back."""
+    from . import settings_store
+
+    res = settings_store.set_llm(req.provider, key=req.key, model=req.model, host=req.host)
+    if res.get("ok") is False:
+        raise HTTPException(status_code=422, detail=res.get("error", "invalid settings"))
+    return res
+
+
+@app.post("/settings/llm/clear")
+def settings_llm_clear() -> dict:
+    """Remove the saved AI key/model (from the local file and the running process)."""
+    from . import settings_store
+
+    return settings_store.clear_llm()
 
 
 @app.get("/schema")
