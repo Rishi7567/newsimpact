@@ -293,13 +293,25 @@ async def _lifespan(app):
 
 app = FastAPI(title="NewsImpact API", version="0.1.0", lifespan=_lifespan)
 
-# Dev-friendly CORS (lock down in production).
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS — the app is local/single-user, so only same-machine localhost origins may call it.
+# This stops a random website (open in the same browser) from reaching your localhost API to
+# read your data or change your saved settings. Override with NEWSIMPACT_CORS_ORIGINS (comma-
+# separated) only if you knowingly serve the UI from another origin.
+import os as _os_cors  # noqa: E402
+
+_cors_env = _os_cors.getenv("NEWSIMPACT_CORS_ORIGINS", "").strip()
+if _cors_env:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in _cors_env.split(",") if o.strip()],
+        allow_methods=["*"], allow_headers=["*"],
+    )
+else:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+        allow_methods=["*"], allow_headers=["*"],
+    )
 
 
 @app.get("/health")

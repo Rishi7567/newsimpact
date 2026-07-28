@@ -146,6 +146,19 @@ across runs — that's the largest disk use, and it never grows per-run.
 
 ---
 
+## Your keys & privacy (security)
+
+- This is a **local, single-user app**: your backend runs on **your** machine and binds to
+  **localhost** by default, so no other machine (or person) can reach it.
+- Any AI key you add lives in a **git-ignored local file** (`backend/data/llm_config.json`) on
+  **your** machine only. It is **never uploaded, never committed, and never shown back in full**
+  (only a masked `abcd…wxyz` preview). No endpoint ever returns the raw key.
+- CORS is restricted to **localhost origins**, so a random website open in your browser can't
+  reach your API to read your data or change your settings.
+- Do **not** start the server with `--host 0.0.0.0` while a key is set unless you understand you'd
+  be exposing the API to your local network. Keys go only to the provider you choose (Groq/Gemini
+  over HTTPS) — or nowhere at all with local Ollama.
+
 ## Stop
 
 Press **Ctrl + C** in each terminal.
