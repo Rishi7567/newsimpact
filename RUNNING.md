@@ -47,9 +47,14 @@ In **full-stack mode**, open the **Signals** tab in the right panel. It auto-sta
 background loop that reads live channels (OCR) + news wires (RSS) and lights up affected
 stocks. The first load warms the models (~1 min) — websites appear first, channels follow.
 
-Optional richer geopolitical reasoning — set a free key before starting the backend:
+Optional **AI read** — the easiest way is in the app: click **🤖 AI** in the header, pick a
+provider, paste your **own free key** (or an Ollama model), and Save. It's stored in a
+git-ignored local file on your machine (never uploaded, never shown back in full) and turned
+on live — no restart. It's **advisory only** and never changes the logged track record.
+You can still set it by env if you prefer:
 ```powershell
 $env:GEMINI_API_KEY = "<your_free_key>"   # aistudio.google.com/apikey  (or GROQ_API_KEY)
+$env:NEWSIMPACT_OLLAMA_MODEL = "llama3.2" # or run fully local + private via Ollama
 ```
 Optional real-time prices (ticker tape goes live instead of end-of-day):
 ```powershell

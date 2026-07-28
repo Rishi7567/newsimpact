@@ -32,6 +32,7 @@ backend/data/track_record.jsonl
 backend/data/track_outcomes.json
 backend/data/comention.json
 backend/data/ledger_1d.json
+backend/data/llm_config.json
 backend/data/portfolio.json
 backend/data/custom_feeds.json
 

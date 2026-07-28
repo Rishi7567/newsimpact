@@ -250,6 +250,30 @@ def main() -> None:
         return f"horizons graded: 1d={bh[1]['evaluated']} 2d={bh[2]['evaluated']} 5d={bh[5]['evaluated']} 20d={bh[20]['evaluated']}"
     check("multi-horizon + follow/fade", multi_horizon)
 
+    def llm_scorer():
+        import os as _os
+
+        from newsimpact import llm_score as L, settings_store as S
+        # guardrails: no provider by default -> no-op; strict validation; masking
+        for v in ("GEMINI_API_KEY", "GROQ_API_KEY", "NEWSIMPACT_OLLAMA_MODEL"):
+            _os.environ.pop(v, None)
+        S.clear_llm()
+        assert L.available() is False and L.score("Oil surges as OPEC cuts output") is None
+        assert L._validate({"direction": "sideways"}) is None          # bad direction dropped
+        assert L._validate("up") is None                               # non-dict dropped
+        good = L._validate({"direction": "UP", "confidence": 1.9, "rationale": "x" * 200})
+        assert good["direction"] == "up" and good["confidence"] == 1.0 and len(good["rationale"]) <= 120
+        # settings store: set (live+masked), switch clears others, reject junk, clear
+        st = S.set_llm("groq", key="gsk_TESTkey_12345678")
+        assert st["enabled"] and st["provider"] == "groq" and "…" in st.get("key_preview", "")
+        assert L.available() and L.provider() == "groq"
+        st2 = S.set_llm("ollama", model="llama3.2")
+        assert st2["provider"] == "ollama" and _os.getenv("GROQ_API_KEY") is None  # switch cleared groq
+        assert S.set_llm("openai", key="x").get("ok") is False          # bad provider rejected
+        assert S.clear_llm()["enabled"] is False and L.available() is False
+        return "scorer no-op without key; validation + masking + provider-switch OK"
+    check("optional LLM scorer + key store (#3)", llm_scorer)
+
     def daily_brief():
         import os as _os
         import tempfile as _tmp

@@ -89,6 +89,7 @@ enhancements, and the app degrades gracefully without any of them.
 | **Edge-conditioning** | Confidence is down-weighted on mega-caps/ETFs (news priced in fast) and up-weighted where post-news drift survives (smaller, higher-volatility names) |
 | **Multi-horizon scoring** | Every call graded at **1 / 2 / 5 / 20 trading days** — the honest truth shown: near-random at 1-day, real drift at 5–20 days |
 | **Follow / fade** | Fresh, surprising news tends to keep drifting (**follow**); stale, already-priced-in news tends to mean-revert (**fade**) — tagged on each alert |
+| **Optional AI read** | Add your **own** free key (Groq / Gemini) or local **Ollama** *in the app* (a private, git-ignored local file — never uploaded); each alert gets an **advisory** LLM direction folded into the fusion. Off by default; never changes the logged track record |
 | **Abstention** | Says "uncertain" instead of guessing when the evidence is weak |
 
 ### Performance, UI & operations
