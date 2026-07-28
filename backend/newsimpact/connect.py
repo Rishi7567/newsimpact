@@ -55,6 +55,7 @@ class Affected:
     magnitude: dict | None = None  # Phase 3: {lo, hi, point, bucket, basis, confidence}
     evidence: list = field(default_factory=list)  # Phase 2: analytical why-chain steps
     committed: bool = False  # selectivity (#1): a committed call vs a low-conviction "watch"
+    momentum: str = "neutral"  # Phase B follow/fade: 'follow' (fresh) | 'fade' (stale) | 'neutral'
 
 
 def _theme_direction(text: str, tagged_events: list[dict] | None = None) -> tuple[int, float, str]:
@@ -111,6 +112,18 @@ def _apply_selectivity(affected) -> None:
         a.committed = calibration.is_committed(a.confidence)
 
 
+def _momentum(novelty: float | None) -> str:
+    """Phase B follow/fade: fresh, surprising news tends to keep drifting (underreaction →
+    FOLLOW); stale, already-known news is priced in and prone to mean-revert (→ FADE)."""
+    if novelty is None:
+        return "neutral"
+    if novelty >= 0.60:
+        return "follow"
+    if novelty <= 0.35:
+        return "fade"
+    return "neutral"
+
+
 def _event_label(e: dict | None) -> str:
     if not e:
         return ""
@@ -126,7 +139,9 @@ def _attach_evidence_and_magnitude(affected, tagged, top_event, max_sev, dir_txt
     at the watcher/api layer, where the originating feed + corroborations are known."""
     from . import magnitude
 
+    mom = _momentum(novelty)  # Phase B follow/fade (a story-level property)
     for a in affected:
+        a.momentum = mom
         # magnitude — second-order events transmit a bit less shock than first-order
         sev = max_sev if a.order == "first" else max_sev * 0.8
         try:

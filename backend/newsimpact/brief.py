@@ -82,7 +82,7 @@ def scorecard(days: int = 3, portfolio_only: bool = True) -> dict:
     cutoff = time.time() - days * 86400
     rows = []
     for rec, out in track_record.records_with_outcomes():
-        if not out or out.get("evaluated_at", 0) < cutoff:
+        if not out or out.get("correct") is None or out.get("evaluated_at", 0) < cutoff:
             continue
         if have_pf and pf.classify(rec.get("ticker", "")) is None:
             continue

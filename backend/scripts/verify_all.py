@@ -210,6 +210,46 @@ def main() -> None:
         return f"edge AAPL x{fa} SPY x{fe}; calib identity-when-empty OK; threshold={thr}"
     check("selectivity (edge + calibration + gate)", selectivity)
 
+    def multi_horizon():
+        import json as _json
+        import os as _os
+        import tempfile as _tmp
+        import time as _time
+
+        from newsimpact import track_record as tr
+        from newsimpact.connect import _momentum
+        # follow/fade rule
+        assert _momentum(0.8) == "follow" and _momentum(0.2) == "fade" and _momentum(0.5) == "neutral"
+        assert _momentum(None) == "neutral"
+        # multi-horizon summary (synthetic, no network): migration + per-horizon counts
+        d = _tmp.mkdtemp()
+        rec, out = _os.path.join(d, "r.jsonl"), _os.path.join(d, "o.json")
+        tr._reset_for_tests(rec, out)
+        now = _time.time()
+        recs = [{"id": f"x{i}", "ts": now - 40 * 86400, "date": "2026-06-17",
+                 "ticker": "NVDA", "direction": "up", "confidence": 0.7} for i in range(3)]
+        with open(rec, "w") as f:
+            f.write("\n".join(_json.dumps(r) for r in recs) + "\n")
+        _json.dump({
+            "x0": {"horizons": {"1": {"realized_pct": 0.5, "correct": True},
+                                "2": {"realized_pct": 1.0, "correct": True},
+                                "5": {"realized_pct": 2.0, "correct": True},
+                                "20": {"realized_pct": -1.0, "correct": False}}, "evaluated_at": now},
+            "x1": {"horizons": {"2": {"realized_pct": -1.0, "correct": False},
+                                "5": {"realized_pct": 3.0, "correct": True}}, "evaluated_at": now},
+            "x2": {"realized_pct": 2.0, "correct": True, "evaluated_at": now},  # legacy flat → 2d
+        }, open(out, "w"))
+        s = tr.summary()
+        bh = {h["horizon_trading_days"]: h for h in s["by_horizon"]}
+        assert s["evaluated"] == 3 and bh[2]["evaluated"] == 3  # legacy migrated to 2d
+        assert bh[1]["evaluated"] == 1 and bh[5]["evaluated"] == 2 and bh[20]["evaluated"] == 1
+        assert any(h["primary"] for h in s["by_horizon"])
+        backend = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+        tr._reset_for_tests(_os.path.join(backend, "data", "track_record.jsonl"),
+                            _os.path.join(backend, "data", "track_outcomes.json"))
+        return f"horizons graded: 1d={bh[1]['evaluated']} 2d={bh[2]['evaluated']} 5d={bh[5]['evaluated']} 20d={bh[20]['evaluated']}"
+    check("multi-horizon + follow/fade", multi_horizon)
+
     def daily_brief():
         import os as _os
         import tempfile as _tmp

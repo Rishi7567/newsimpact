@@ -20,6 +20,8 @@ SIGNAL_SCHEMA: dict = {
                       "own empirical hit-rate); 'uncertain' direction = abstain",
         "committed": "boolean — true = a committed call (confidence >= conviction threshold); "
                      "false = 'watching' (low-conviction / abstain). Selective prediction.",
+        "momentum": "'follow' | 'fade' | 'neutral' — fresh/surprising news tends to keep "
+                    "drifting (follow); stale/priced-in news tends to mean-revert (fade).",
         "discovery": "'named' | 'ripple-graph' | 'supply-chain' | 'statistical' | "
                      "'semantic' | 'co-mention' | 'theme-proxy' | 'fast-gate'",
         "basis": "string — plain-English reason",

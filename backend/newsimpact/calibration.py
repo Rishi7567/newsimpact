@@ -65,7 +65,8 @@ def fit(force: bool = False) -> dict:
         from . import track_record
 
         pairs = [(float(r.get("confidence", 0.5)), bool(o.get("correct")))
-                 for r, o in track_record.records_with_outcomes() if o]
+                 for r, o in track_record.records_with_outcomes()
+                 if o and o.get("correct") is not None]
     except Exception:  # noqa: BLE001
         pairs = []
 

@@ -24,7 +24,33 @@ _DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 _REC = os.path.join(_DIR, "track_record.jsonl")
 _OUT = os.path.join(_DIR, "track_outcomes.json")
 _MIN_AGE_S = 3 * 86400          # wait >= 3 calendar days before scoring (2 trading days)
-_HORIZON_TRADING_DAYS = 2
+_HORIZON_TRADING_DAYS = 2       # the PRIMARY horizon (drives hit_rate / calibration / committed)
+
+# Phase B — grade each call at several horizons. 1d is the noisiest (near-random); real
+# post-news drift shows up at 5-20d. We report all of them so the honest truth is visible.
+_HORIZONS = [1, 2, 5, 20]
+_PRIMARY_HORIZON = 2
+
+
+def _min_age_s(h: int) -> float:
+    """Rough calendar wait before horizon h (trading days) can have printed its closes;
+    the real gate is the len(closes) check — this just avoids premature network calls."""
+    return (h * 1.6 + 2) * 86400
+
+
+def _migrate_outcome(o: dict) -> dict:
+    """Back-compat: an old flat outcome {realized_pct, correct} becomes the 2-day horizon."""
+    if isinstance(o, dict) and "horizons" not in o and "correct" in o:
+        o["horizons"] = {str(_PRIMARY_HORIZON): {"realized_pct": o.get("realized_pct"),
+                                                 "correct": o.get("correct")}}
+    return o
+
+
+def _correct_at(o: dict | None, h: int):
+    """The 'correct' bool at horizon h, or None if that horizon isn't graded yet."""
+    if not o:
+        return None
+    return (o.get("horizons", {}).get(str(h)) or {}).get("correct")
 
 # Retention (keeps the app safe to run 24/7). Both env-overridable.
 _DEFAULT_MAX_RECORDS = 5000
@@ -164,14 +190,24 @@ def _trim_locked() -> None:
         pass
 
 
+def _needs_eval(r: dict, outcomes: dict, now: float) -> bool:
+    """True if any horizon is ungraded AND enough time has passed for it to have printed."""
+    hz = set((outcomes.get(r["id"]) or {}).get("horizons", {}).keys())
+    return any(str(h) not in hz and now - r["ts"] >= _min_age_s(h) for h in _HORIZONS)
+
+
 def evaluate_pending(max_eval: int = 12) -> int:
-    """Score up to max_eval old-enough pending signals against real prices.
-    Returns how many were newly evaluated. Network failures leave them pending."""
+    """Grade up to max_eval calls against real prices AT EVERY horizon that has printed
+    (1/2/5/20 trading days). Records are revisited as longer horizons mature, so a call
+    graded at 1-2d today gets its 5d/20d outcomes filled in later. Returns how many were
+    (re)graded. Network failures leave horizons pending — never fabricated."""
     now = time.time()
     with _lock:
         recs = _load_records()
         outcomes = _load_outcomes()
-    todo = [r for r in recs if r["id"] not in outcomes and now - r["ts"] >= _MIN_AGE_S]
+    for o in outcomes.values():
+        _migrate_outcome(o)
+    todo = [r for r in recs if _needs_eval(r, outcomes, now)]
     if not todo:
         return 0
     import yfinance as yf
@@ -184,23 +220,36 @@ def evaluate_pending(max_eval: int = 12) -> int:
             if t not in hist_cache:
                 hist_cache[t] = yf.Ticker(t).history(start=r["date"], auto_adjust=True)
             closes = hist_cache[t]["Close"]
-            if len(closes) < _HORIZON_TRADING_DAYS + 1:
-                continue  # not enough trading days yet — stays pending
+            if len(closes) < 2:
+                continue  # not even the next session yet — stays pending
             c0 = float(closes.iloc[0])
-            c2 = float(closes.iloc[_HORIZON_TRADING_DAYS])
-            realized = (c2 - c0) / c0 * 100.0
-            correct = (realized > 0) if r["direction"] == "up" else (realized < 0)
-            outcomes[r["id"]] = {
-                "realized_pct": round(realized, 3),
-                "correct": bool(correct),
-                "evaluated_at": round(now, 1),
-            }
-            done += 1
+            o = outcomes.get(r["id"]) or {}
+            hz = o.get("horizons", {})
+            changed = False
+            for h in _HORIZONS:
+                if str(h) in hz or len(closes) < h + 1:
+                    continue
+                ch = float(closes.iloc[h])
+                realized = (ch - c0) / c0 * 100.0
+                correct = (realized > 0) if r["direction"] == "up" else (realized < 0)
+                hz[str(h)] = {"realized_pct": round(realized, 3), "correct": bool(correct)}
+                changed = True
+            if changed:
+                o["horizons"] = hz
+                o["evaluated_at"] = round(now, 1)
+                p = hz.get(str(_PRIMARY_HORIZON))  # mirror primary to flat fields (back-compat)
+                if p:
+                    o["realized_pct"] = p["realized_pct"]
+                    o["correct"] = p["correct"]
+                outcomes[r["id"]] = o
+                done += 1
         except Exception:  # noqa: BLE001 — leave it pending, never fabricate
             continue
     if done:
         with _lock:
             merged = _load_outcomes()
+            for o in merged.values():
+                _migrate_outcome(o)
             merged.update(outcomes)
             _save_outcomes(merged)
             _trim_locked()  # apply retention + prune orphans on evaluation cycles too
@@ -212,8 +261,15 @@ def summary() -> dict:
     with _lock:
         recs = _load_records()
         outcomes = _load_outcomes()
-    evaluated = [(r, outcomes[r["id"]]) for r in recs if r["id"] in outcomes]
-    hits = sum(1 for _r, o in evaluated if o["correct"])
+    for o in outcomes.values():
+        _migrate_outcome(o)
+
+    def pc(o):  # 'correct' at the primary horizon
+        return _correct_at(o, _PRIMARY_HORIZON)
+
+    evaluated = [(r, outcomes[r["id"]]) for r in recs
+                 if pc(outcomes.get(r["id"])) is not None]
+    hits = sum(1 for _r, o in evaluated if pc(o))
     bins: list[dict] = []
     for lo in (0.4, 0.5, 0.6, 0.7, 0.8):
         hi = lo + 0.1 if lo < 0.8 else 1.01
@@ -222,16 +278,28 @@ def summary() -> dict:
             bins.append({
                 "bucket": f"{int(lo*100)}-{int(min(hi,1.0)*100)}%",
                 "n": len(sub),
-                "hit_rate": round(sum(1 for _r, o in sub if o["correct"]) / len(sub), 3),
+                "hit_rate": round(sum(1 for _r, o in sub if pc(o)) / len(sub), 3),
                 "avg_confidence": round(sum(r["confidence"] for r, _o in sub) / len(sub), 3),
             })
     recent = [{**r, **o} for r, o in sorted(evaluated, key=lambda x: -x[0]["ts"])[:10]]
+
+    # Phase B — accuracy at every horizon (1d near-random, drift shows up at 5-20d).
+    by_horizon: list[dict] = []
+    for h in _HORIZONS:
+        pairs = [(r, o) for r in recs
+                 if (o := outcomes.get(r["id"])) and _correct_at(o, h) is not None]
+        if pairs:
+            hh = sum(1 for _r, o in pairs if _correct_at(o, h))
+            by_horizon.append({
+                "horizon_trading_days": h, "evaluated": len(pairs), "hits": hh,
+                "hit_rate": round(hh / len(pairs), 3), "primary": h == _PRIMARY_HORIZON,
+            })
 
     # Selectivity (#1): the honest headline — accuracy on the CONFIDENT subset only.
     from . import calibration
     thr = calibration.threshold()
     committed = [(r, o) for r, o in evaluated if float(r.get("confidence", 0)) >= thr]
-    chits = sum(1 for _r, o in committed if o["correct"])
+    chits = sum(1 for _r, o in committed if pc(o))
 
     return {
         "signals_logged": len(recs),
@@ -247,6 +315,7 @@ def summary() -> dict:
         },
         "calibration_status": calibration.status(),
         "horizon_trading_days": _HORIZON_TRADING_DAYS,
+        "by_horizon": by_horizon,
         "calibration": bins,
         "recent": recent,
         "note": ("Directional calls at a 2-trading-day horizon. We ABSTAIN below the "
