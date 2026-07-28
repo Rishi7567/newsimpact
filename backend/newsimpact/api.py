@@ -637,6 +637,15 @@ def settings_llm_set(req: LlmKeyRequest) -> dict:
     return res
 
 
+@app.post("/settings/llm/verify")
+def settings_llm_verify() -> dict:
+    """Re-check that the saved key/model actually works (one live provider call)."""
+    from . import settings_store
+
+    settings_store.verify()
+    return settings_store.status()
+
+
 @app.post("/settings/llm/clear")
 def settings_llm_clear() -> dict:
     """Remove the saved AI key/model (from the local file and the running process)."""

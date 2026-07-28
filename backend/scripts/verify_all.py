@@ -267,6 +267,8 @@ def main() -> None:
         st = S.set_llm("groq", key="gsk_TESTkey_12345678")
         assert st["enabled"] and st["provider"] == "groq" and "…" in st.get("key_preview", "")
         assert L.available() and L.provider() == "groq"
+        # verification: a fake key is never reported as working (real live check)
+        assert st.get("working") is not True and "working" in st
         st2 = S.set_llm("ollama", model="llama3.2")
         assert st2["provider"] == "ollama" and _os.getenv("GROQ_API_KEY") is None  # switch cleared groq
         assert S.set_llm("openai", key="x").get("ok") is False          # bad provider rejected

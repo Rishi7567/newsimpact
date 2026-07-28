@@ -3,6 +3,7 @@ const BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
 export interface LlmSettings {
   provider: "gemini" | "groq" | "ollama" | null;
   enabled: boolean;
+  working?: boolean | null; // true = a real provider call succeeded (verified working key)
   key_preview?: string;
   model?: string;
   host?: string;
@@ -45,6 +46,18 @@ export async function setLlmKey(body: SetLlmBody): Promise<LlmSettings | { error
     return (await res.json()) as LlmSettings;
   } catch {
     return { error: "Couldn't reach the backend." };
+  }
+}
+
+/** Re-check that the saved key actually works (one live provider call). */
+export async function verifyLlm(): Promise<LlmSettings | null> {
+  if (!BASE) return null;
+  try {
+    const res = await fetch(`${BASE}/settings/llm/verify`, { method: "POST" });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return (await res.json()) as LlmSettings;
+  } catch {
+    return null;
   }
 }
 

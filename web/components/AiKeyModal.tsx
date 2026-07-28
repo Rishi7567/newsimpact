@@ -54,7 +54,13 @@ export default function AiKeyModal({ open, onClose }: { open: boolean; onClose: 
     } else {
       setStatus(res);
       setKey("");
-      setMsg(res.enabled ? "Saved — AI read is on." : "Saved.");
+      setMsg(
+        res.working
+          ? "✓ Verified — your key works. AI read is on."
+          : res.enabled
+            ? "Saved, but that key didn't verify — please double-check it."
+            : "Saved.",
+      );
     }
     setBusy(false);
   };
@@ -103,13 +109,18 @@ export default function AiKeyModal({ open, onClose }: { open: boolean; onClose: 
 
         {/* current status */}
         <div className="mt-2 rounded bg-panel2 px-2 py-1.5 text-[11px]">
-          {status?.enabled ? (
+          {!status?.enabled ? (
+            <span className="text-muted">○ Off — no key set</span>
+          ) : status.working ? (
             <span className="text-up">
-              ● On · {status.provider}
+              ✓ Verified &amp; on · {status.provider}
               {status.key_preview ? ` (${status.key_preview})` : status.model ? ` (${status.model})` : ""}
             </span>
           ) : (
-            <span className="text-muted">○ Off — no key set</span>
+            <span className="text-warn">
+              ⚠ Key set but not working · {status.provider}
+              {status.key_preview ? ` (${status.key_preview})` : status.model ? ` (${status.model})` : ""}
+            </span>
           )}
         </div>
 
@@ -175,7 +186,7 @@ export default function AiKeyModal({ open, onClose }: { open: boolean; onClose: 
             disabled={busy || (provider !== "ollama" && key.trim().length < 8)}
             className="rounded bg-accent px-3 py-1.5 text-[12px] font-bold text-accentInk transition-opacity hover:opacity-90 disabled:opacity-40"
           >
-            {busy ? "Saving…" : "Save & enable"}
+            {busy ? "Verifying…" : "Save & enable"}
           </button>
         </div>
       </div>

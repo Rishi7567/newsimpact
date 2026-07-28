@@ -6,6 +6,7 @@ import { getHealth, type Health } from "@/lib/health";
 import { POWELL_SOURCE_ID } from "@/data/sources";
 import AiKeyModal from "./AiKeyModal";
 import Sparkle from "./Sparkle";
+import { getLlmSettings, type LlmSettings } from "@/lib/settings";
 
 export default function Header() {
   const demoActive = useWall((s) => s.demoActive);
@@ -16,7 +17,13 @@ export default function Header() {
   const [health, setHealth] = useState<Health | null>(null);
   const [checked, setChecked] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
-  const aiOn = (health?.components?.llm_scorer as { enabled?: boolean } | undefined)?.enabled === true;
+  const [ai, setAi] = useState<LlmSettings | null>(null);
+  // refresh the verified-key status on mount and whenever the modal closes (after a save)
+  useEffect(() => {
+    if (!aiOpen) getLlmSettings().then(setAi);
+  }, [aiOpen]);
+  const aiWorking = ai?.working === true; // a REAL, verified key
+  const aiFailing = ai?.enabled === true && ai?.working === false; // key set but didn't work
   useEffect(() => {
     let stop = false;
     const tick = async () => {
@@ -80,12 +87,25 @@ export default function Header() {
         <button
           onClick={() => setAiOpen(true)}
           className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-            aiOn ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-panel2 text-muted hover:bg-edge"
+            aiWorking
+              ? "bg-up/15 text-up hover:bg-up/25"
+              : aiFailing
+                ? "bg-warn/15 text-warn hover:bg-warn/25"
+                : "bg-panel2 text-muted hover:bg-edge"
           }`}
-          title="Add your own free AI key for an optional advisory read (stored locally)"
+          title={
+            aiWorking
+              ? "AI read active — your key is verified and working"
+              : aiFailing
+                ? "A key is set but didn't work — click to fix it"
+                : "Add your own free AI key for an optional advisory read (stored locally)"
+          }
+          aria-label={aiWorking ? "AI read active (verified)" : "AI read settings"}
         >
           <Sparkle size={13} />
-          AI {aiOn ? <span className="text-up">on</span> : <span className="opacity-70">off</span>}
+          AI
+          {aiWorking && <span aria-hidden>✓</span>}
+          {aiFailing && <span aria-hidden>✗</span>}
         </button>
         <button
           onClick={() => (demoActive ? stopDemo() : startDemo(POWELL_SOURCE_ID))}

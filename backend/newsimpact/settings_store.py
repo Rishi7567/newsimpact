@@ -20,6 +20,7 @@ import threading
 _PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                      "data", "llm_config.json")
 _lock = threading.Lock()
+_verified: bool | None = None  # last real verification result (None = not checked this run)
 
 # provider -> the env var that actually drives llm_score / trader_brain
 _KEY_ENV = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}
@@ -94,20 +95,46 @@ def set_llm(provider: str, key: str | None = None, model: str | None = None,
             for other in ("GEMINI_API_KEY", "GROQ_API_KEY"):
                 os.environ.pop(other, None)
         _write(cfg)
+    # verify the key is REAL (a live provider call) OUTSIDE the lock, then persist the result
+    ok = verify()
+    with _lock:
+        c = _read()
+        c["verified"] = ok
+        _write(c)
     return status()
+
+
+def verify() -> bool:
+    """Make one tiny real provider call to confirm the key/model actually WORKS (not just a
+    plausible-looking string). Sets the cached result. Safe: never raises."""
+    global _verified
+    from . import llm_score
+
+    if not llm_score.available():
+        _verified = None
+        return False
+    try:
+        r = llm_score.score("Test: a major index rises on strong earnings and raised guidance")
+        _verified = r is not None
+    except Exception:  # noqa: BLE001
+        _verified = False
+    return bool(_verified)
 
 
 def clear_llm() -> dict:
     """Remove the saved AI config from the file and the live process."""
+    global _verified
     with _lock:
         _write({})
         for env_name in _ALL_ENV:
             os.environ.pop(env_name, None)
+        _verified = None
     return status()
 
 
 def status() -> dict:
-    """Masked, safe-to-return status — never the raw key."""
+    """Masked, safe-to-return status — never the raw key. `working` = the key was verified with
+    a real provider call (in-memory this run, else the persisted last-known result)."""
     from . import llm_score
 
     prov = llm_score.provider()
@@ -119,4 +146,8 @@ def status() -> dict:
         detail["model"] = os.getenv("NEWSIMPACT_OLLAMA_MODEL")
         detail["host"] = os.getenv("OLLAMA_HOST", "http://localhost:11434")
     detail["saved_locally"] = bool(cfg)
+    detail["working"] = (
+        _verified if _verified is not None
+        else (bool(cfg.get("verified")) if prov is not None and "verified" in cfg else None)
+    )
     return detail
