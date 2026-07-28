@@ -240,13 +240,20 @@ class Watcher:
                 from . import earnings
 
                 names = [a for a in (r.affected or []) if a.get("order") == "first"][:3]
-                changed = False
+                updates: dict[str, dict] = {}
                 for a in names:
                     data = earnings.latest_surprise(a.get("ticker", ""))  # network, cached
                     if data:
-                        a["earnings"] = data
-                        changed = True
-                if changed:
+                        updates[a.get("ticker")] = data
+                if updates:
+                    # rebind r.affected with copied dicts (NOT in-place key mutation) so a
+                    # concurrent asdict() serialization can never see a dict change mid-iterate.
+                    with self._proc_lock:
+                        r.affected = [
+                            ({**a, "earnings": updates[a.get("ticker")]}
+                             if a.get("ticker") in updates else a)
+                            for a in (r.affected or [])
+                        ]
                     self._changed()
             except Exception:  # noqa: BLE001
                 pass
@@ -282,7 +289,9 @@ class Watcher:
             orig = self._by_key.get(dup.key)
             if (orig is not None and source != orig.source
                     and source not in orig.corroborations):
-                orig.corroborations.append(source)
+                # rebind (not in-place append) so a concurrent asdict() can't see a list
+                # change mid-iteration
+                orig.corroborations = orig.corroborations + [source]
                 self._changed()
             return None
         ts = time.time()
