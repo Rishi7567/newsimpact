@@ -80,6 +80,7 @@ function AlertCard({ r }: { r: WatchRead }) {
   const badge = sourceBadge(r);
   const [showWhy, setShowWhy] = useState(false);
   const hit = tierHitBadge(r.portfolio_hit);
+  const mom = r.affected.find((a) => a.momentum && a.momentum !== "neutral")?.momentum;
   // names we can draw a provenance chain for (decided direction + a chain/evidence)
   const explainable = (r.affected ?? []).filter(
     (a) => a.direction !== "uncertain" && ((a.chain?.length ?? 0) > 0 || (a.evidence?.length ?? 0) > 0),
@@ -116,6 +117,20 @@ function AlertCard({ r }: { r: WatchRead }) {
             title={`also reported by ${r.corroborations.join(", ")}`}
           >
             +{r.corroborations.length} confirm
+          </span>
+        )}
+        {mom && (
+          <span
+            className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+              mom === "follow" ? "bg-up/15 text-up" : "bg-warn/15 text-warn"
+            }`}
+            title={
+              mom === "follow"
+                ? "Fresh, surprising news — the move tends to keep drifting (follow)"
+                : "Stale / already-priced-in news — prone to mean-revert (fade)"
+            }
+          >
+            {mom === "follow" ? "↗ follow" : "↘ fade"}
           </span>
         )}
         {r.novelty != null && (

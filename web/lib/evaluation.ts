@@ -54,6 +54,13 @@ export interface TrackRecord {
     note: string;
   };
   horizon_trading_days: number;
+  by_horizon?: {
+    horizon_trading_days: number;
+    evaluated: number;
+    hits: number;
+    hit_rate: number;
+    primary: boolean;
+  }[];
   calibration: { bucket: string; n: number; hit_rate: number; avg_confidence: number }[];
   recent: {
     ticker: string;

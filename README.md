@@ -87,6 +87,8 @@ enhancements, and the app degrades gracefully without any of them.
 | **Selective prediction** | A conviction line splits **committed calls** from **"watching"** (low-conviction); accuracy is reported on the committed subset — *say less, be right more often* |
 | **Self-calibrating confidence** | "70%" is mapped to our **own** empirical hit-rate (shrunk + monotonic, learned from resolved calls) — it gets truer over time |
 | **Edge-conditioning** | Confidence is down-weighted on mega-caps/ETFs (news priced in fast) and up-weighted where post-news drift survives (smaller, higher-volatility names) |
+| **Multi-horizon scoring** | Every call graded at **1 / 2 / 5 / 20 trading days** — the honest truth shown: near-random at 1-day, real drift at 5–20 days |
+| **Follow / fade** | Fresh, surprising news tends to keep drifting (**follow**); stale, already-priced-in news tends to mean-revert (**fade**) — tagged on each alert |
 | **Abstention** | Says "uncertain" instead of guessing when the evidence is weak |
 
 ### Performance, UI & operations

@@ -93,6 +93,8 @@ The engine is deliberately **selective**: rather than call a coin-flip on every 
 - Confidence is **self-calibrating**: mapped to our own empirical hit-rate from resolved calls
   (shrunk toward face value + monotonic; stays uncalibrated until ~50 calls resolve).
 - Confidence is **edge-conditioned**: down-weighted on mega-caps/ETFs, up-weighted where drift survives.
+- Calls are graded at **1 / 2 / 5 / 20 trading days** (`/track-record` → `by_horizon`) — 1-day is
+  near-random, real drift shows at 5–20d. Each alert carries a **follow** (fresh) / **fade** (stale) tag.
 
 ```powershell
 $env:NEWSIMPACT_CONVICTION = "0.6"   # the call/abstain line (0.5–0.95; default 0.60)

@@ -130,6 +130,33 @@ export default function EvaluationPanel() {
                     : `Calibration starts once ${tr.calibration_status.min_samples}+ calls resolve (now ${tr.calibration_status.samples}).`}
                 </div>
               )}
+              {tr.by_horizon && tr.by_horizon.length > 0 && (
+                <div className="mt-1.5">
+                  <div className="text-[10px] uppercase tracking-wide text-muted">Accuracy by horizon</div>
+                  <div className="mt-1 flex flex-col gap-1">
+                    {tr.by_horizon.map((h) => (
+                      <div
+                        key={h.horizon_trading_days}
+                        className="flex items-center gap-2 font-mono text-[11px]"
+                      >
+                        <span className="w-9 shrink-0 text-muted">{h.horizon_trading_days}d</span>
+                        <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-edge">
+                          <div
+                            className={`h-full rounded-full ${h.hit_rate >= 0.5 ? "bg-up" : "bg-down"}`}
+                            style={{ width: `${Math.round(h.hit_rate * 100)}%` }}
+                          />
+                        </div>
+                        <span className="w-16 shrink-0 text-right text-ink">
+                          {(h.hit_rate * 100).toFixed(0)}% (n={h.evaluated})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-0.5 text-[10px] leading-snug text-muted/80">
+                    1-day is near-random; real edge shows up at 5–20 days.
+                  </div>
+                </div>
+              )}
               {tr.calibration.length > 0 && (
                 <div className="mt-1.5 flex flex-col gap-1">
                   {tr.calibration.map((b) => (

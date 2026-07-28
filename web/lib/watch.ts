@@ -45,6 +45,7 @@ export interface WatchAffected {
   evidence?: ChainNode[]; // analytical why-steps (event → theme → link → target)
   chain?: ChainNode[]; // full provenance incl. the news source node (from /watch/state)
   committed?: boolean; // selectivity (#1): a committed call vs a low-conviction "watch"
+  momentum?: "follow" | "fade" | "neutral"; // Phase B: fresh→follow, stale→fade
 }
 
 export interface WatchRead {
