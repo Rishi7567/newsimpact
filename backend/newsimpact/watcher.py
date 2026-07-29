@@ -95,6 +95,7 @@ class Read:
     via: str = ""        # capture method: "" (banner OCR / RSS) | "asr" (spoken audio)
     ai: dict | None = None  # Phase C: optional advisory LLM read {direction, confidence, rationale}
     cross: list = field(default_factory=list)  # Power #1: earlier reads about the same names
+    cascade: dict | None = None  # #2 Hawkes: {count, building, half_life_s, market} event cascade
 
 
 def _relevant(text: str) -> bool:
@@ -441,6 +442,17 @@ class Watcher:
                 if matches:
                     r.cross = matches
                     power.stat_inc("cross_connections", len(matches))
+            except Exception:  # noqa: BLE001
+                pass
+            # #2 Hawkes: register this event + read the self-exciting cascade state (is a
+            # storm building on these names, and how long will impact persist?).
+            try:
+                from . import hawkes
+                for a in r.affected:
+                    if a.get("direction") in ("up", "down"):
+                        hawkes.record(a["ticker"], ts)
+                if r.affected:
+                    r.cascade = hawkes.state(r.affected[0]["ticker"], ts)
             except Exception:  # noqa: BLE001
                 pass
             self.alerts.append(r)

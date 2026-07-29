@@ -85,6 +85,12 @@ export interface WatchRead {
     text: string;
     tickers: string[];
   }[]; // Power Mode: earlier reads about the same names (corroboration / lead)
+  cascade?: {
+    count: number;
+    building: boolean;
+    half_life_s: number;
+    market: number;
+  }; // #2 Hawkes: is a cluster of related alerts building?
 }
 
 export interface Convergence {

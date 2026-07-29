@@ -59,6 +59,8 @@ SIGNAL_SCHEMA: dict = {
         "cross": "[{source, via, age_s, text, tickers}] — Power Mode: earlier reads about the "
                  "same names from OTHER sources (independent corroboration / a lead that beat the wires)",
         "portfolio_hit": "portfolio tier | null — highest-rank holding tier the read touches",
+        "cascade": "{count, building, half_life_s, market} | null — #2 Hawkes self-exciting "
+                   "state: is a cluster of related alerts BUILDING, and the impact half-life",
     },
     "synthesis": {
         "brief": "string — one-line market read",

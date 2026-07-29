@@ -579,6 +579,25 @@ def main() -> None:
         return f"TE directional OK; directed edges={edges}"
     check("causal graph (transfer entropy)", causal_graph)
 
+    def hawkes_cascade():
+        from newsimpact import hawkes
+        hawkes._reset_for_tests()
+        t = 1_000_000.0
+        for i in range(3):            # a burst -> a cascade is building
+            hawkes.record("NVDA", t + i * 30)
+        s = hawkes.state("NVDA", t + 90)
+        assert s["building"] is True and s["count"] >= 2 and s["market"] > 0
+        # decays away after several half-lives of quiet
+        s2 = hawkes.state("NVDA", t + 90 + 3 * s["half_life_s"])
+        assert s2["building"] is False and s2["count"] < 1
+        # a single one-off is not a cascade
+        hawkes._reset_for_tests()
+        hawkes.record("AAPL", t)
+        assert hawkes.state("AAPL", t + 5)["building"] is False
+        hawkes._reset_for_tests()
+        return f"burst builds ({s['count']}), decays ({s2['count']}); single ≠ cascade"
+    check("hawkes cascade (#2)", hawkes_cascade)
+
     def stance():
         from newsimpact.stance import classify_binary
         r = classify_binary("We are in no hurry to cut rates and will stay restrictive for longer.")

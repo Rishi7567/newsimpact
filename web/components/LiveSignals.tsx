@@ -126,6 +126,14 @@ function AlertCard({ r }: { r: WatchRead }) {
             {mom === "follow" ? "↗ follow" : "↘ fade"}
           </span>
         )}
+        {r.cascade?.building && (
+          <span
+            className="rounded bg-warn/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-warn"
+            title={`A cluster of related alerts is building on this name (self-exciting intensity ${r.cascade.count}, ~${Math.round(r.cascade.half_life_s / 60)}min half-life) — more may be coming`}
+          >
+            ⚡ cascade
+          </span>
+        )}
         {r.novelty != null && (
           <span className="ml-auto text-[9px] text-muted">novelty {(r.novelty * 100).toFixed(0)}%</span>
         )}
