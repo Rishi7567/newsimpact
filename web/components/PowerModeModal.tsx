@@ -76,7 +76,7 @@ export default function PowerModeModal({ open, onClose }: { open: boolean; onClo
     if ("error" in res) setMsg(res.error);
     else {
       setModeState(res);
-      setMsg(profile === "power" ? "⚡ Power Mode on." : "Laptop mode — back to safe defaults.");
+      setMsg(profile === "power" ? "⚡ Power Mode on." : "Standard mode — back to safe defaults.");
       getTranscripts(1).then((t) => setCount(t?.count ?? null));
     }
     setBusy(false);
@@ -105,7 +105,7 @@ export default function PowerModeModal({ open, onClose }: { open: boolean; onClo
           </button>
         </div>
         <p className="mt-1 text-[11px] leading-snug text-muted">
-          Scale the engine to your machine. <b className="text-ink">Laptop</b> is the safe default;
+          Scale the engine to your machine. <b className="text-ink">Standard</b> is the safe default;
           <b className="text-ink"> Power</b> does far more on a strong CPU/GPU. Everything stays on
           your machine. Power raises <b className="text-ink">coverage &amp; depth</b> — not the
           honest accuracy ceiling.
@@ -146,7 +146,7 @@ export default function PowerModeModal({ open, onClose }: { open: boolean; onClo
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-bold text-ink">
-                    {p === "power" ? "⚡ Power" : "💻 Laptop"}
+                    {p === "power" ? "⚡ Power" : "Standard"}
                   </span>
                   {active && <span className="text-[9px] font-bold uppercase text-accent">active</span>}
                 </div>

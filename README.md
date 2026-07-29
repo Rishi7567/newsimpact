@@ -58,6 +58,23 @@ enhancements, and the app degrades gracefully without any of them.
 | **Power Mode toggle** | A header switch scales the engine to your machine (no code/env edits). **Laptop** (default) is unchanged; **Power** hears **every** channel each sweep (GPU if present), reads the **full story on every item**, walks a **deeper** exposure graph, and keeps a **durable local transcript history** to search & backtest. Applied live, all local. Raises coverage/depth — not the honest accuracy ceiling |
 | **Machine-aware** | Detects GPU / CPU cores / RAM and recommends the right mode; degrades gracefully (no GPU → runs on CPU) |
 
+**Standard vs. Power at a glance:**
+
+| Capability | Standard (default) | ⚡ Power |
+|---|---|---|
+| Channel audio (ASR) | samples **one** channel per sweep (opt-in) | hears **every** channel each sweep |
+| Speech device | CPU (int8) | **GPU** (float16) if present, else CPU |
+| Article reading | full story **on alerts only** | full story **on every relevant item** |
+| Exposure graph | 2-hop | **3-hop**, wider |
+| Feeds polled / tick | 3 | 8 |
+| Transcript history | in-memory (~last 250) | **durable, saved & searchable** (export CSV) |
+| Cross-connect earlier reads | off | **on** (corroboration / leads that beat the wires) |
+| "What Power did" summary | — | live counts (articles, on-air lines, cross-connections) |
+| Best for | everyday / low power draw | strong CPU / GPU boxes |
+
+Both modes are **fully local**; Standard reproduces the original defaults exactly, so switching
+Power **off** changes nothing. It raises **coverage & depth**, not the honest accuracy ceiling.
+
 ### Reading — a 4-tier pipeline that scales from a laptop to a server
 
 | Feature | What it does |

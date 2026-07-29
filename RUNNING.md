@@ -107,10 +107,10 @@ $env:NEWSIMPACT_CONVICTION = "0.6"   # the call/abstain line (0.5–0.95; defaul
 
 ### ⚡ Power Mode (strong machines)
 
-Click **⚡ Laptop/Power** in the header to scale the engine to your hardware — no code or env
+Click **⚡ Standard/Power** in the header to scale the engine to your hardware — no code or env
 edits, applied live, everything local.
 
-- **Laptop** (default): unchanged — samples one channel's audio, reads full articles on alerts,
+- **Standard** (default): unchanged — samples one channel's audio, reads full articles on alerts,
   2-hop graph, reads in memory.
 - **Power**: hears **every** channel each sweep (uses the **GPU** if present), reads the **full
   story on every relevant item**, deeper (3-hop) exposure graph, and keeps a **durable local

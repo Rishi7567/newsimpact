@@ -94,7 +94,7 @@ export default function Header() {
           }`}
           title="Power Mode — scale the engine to your machine (laptop ↔ full power)"
         >
-          ⚡ {powerOn ? "Power" : "Laptop"}
+          ⚡ {powerOn ? "Power" : "Standard"}
         </button>
         <button
           onClick={() => setAiOpen(true)}
