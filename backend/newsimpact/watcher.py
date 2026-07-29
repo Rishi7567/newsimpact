@@ -263,15 +263,31 @@ class Watcher:
         threading.Thread(target=_run, daemon=True).start()
 
     def process_text(self, source: str, kind: str, text: str, url: str = "",
-                     relevant_only: bool = False) -> Read | None:
+                     relevant_only: bool = False, via: str = "") -> Read | None:
         """Serialized: the RSS loop thread and the OCR sweep thread both land here;
         the lock keeps dedup/reads/alerts consistent. Analysis is fast (warm ~65ms),
         so serializing it costs little — the slow network I/O stays parallel.
 
         `url` enables the Tier-3 body fetch on escalation; `relevant_only` drops reads
-        that don't hit the universe (used for high-volume EDGAR filings)."""
+        that don't hit the universe (used for high-volume EDGAR filings); `via` marks the
+        capture method ('asr' = heard on-air) so it's recorded before the transcript is saved."""
         with self._proc_lock:
-            return self._process_text_locked(source, kind, text, url, relevant_only)
+            r = self._process_text_locked(source, kind, text, url, relevant_only)
+        if r is not None and via:
+            r.via = via
+        # Power Mode: keep a durable local transcript of everything read (off the lock).
+        if r is not None:
+            try:
+                from . import power
+                if power.persist_transcripts():
+                    from . import transcripts
+                    transcripts.append(
+                        r.source, r.kind, r.text, r.ts,
+                        [a.get("ticker") for a in (r.affected or []) if a.get("ticker")],
+                        r.via)
+            except Exception:  # noqa: BLE001 — logging never breaks the pipeline
+                pass
+        return r
 
     def _process_text_locked(self, source: str, kind: str, text: str, url: str = "",
                              relevant_only: bool = False) -> Read | None:
@@ -406,6 +422,14 @@ class Watcher:
                 from . import track_record
                 track_record.record_signals(r.affected, source, text, ts)
             except Exception:
+                pass
+        elif r.affected and url and _article_enabled():
+            # Power Mode: read the FULL story on every relevant read, not only alerts.
+            try:
+                from . import power
+                if power.article_all_reads():
+                    self._spawn_article_enrich(r, text, url)
+            except Exception:  # noqa: BLE001
                 pass
         self._changed()
         return r

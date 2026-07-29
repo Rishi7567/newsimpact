@@ -157,6 +157,14 @@ def _compute_exposure(owned: set[str], watching: set[str]) -> list[dict]:
     """Lock-free BFS from every held/watched name (≤ _MAX_HOPS), keeping for each
     reached ticker its BEST claim (highest tier, then fewest hops) and the PATH back to
     a holding. Watching is expanded first, owned second, so owned overrides on overlap."""
+    # Power Mode can deepen the walk (more hops, higher cap) on strong machines.
+    max_hops, cap = _MAX_HOPS, _EXPOSURE_CAP
+    try:
+        from . import power
+        max_hops, cap = power.graph_hops(), power.exposure_cap()
+    except Exception:  # noqa: BLE001 — fall back to laptop defaults
+        pass
+
     results: dict[str, dict] = {}
     roots_all = owned | watching
 
@@ -177,7 +185,7 @@ def _compute_exposure(owned: set[str], watching: set[str]) -> list[dict]:
         visited = set(roots)
         hop = 0
         try:
-            while frontier and hop < _MAX_HOPS and len(results) < _EXPOSURE_CAP:
+            while frontier and hop < max_hops and len(results) < cap:
                 hop += 1
                 nxt: list[tuple[str, list[str]]] = []
                 for node, path in frontier:
@@ -187,7 +195,7 @@ def _compute_exposure(owned: set[str], watching: set[str]) -> list[dict]:
                         newpath = path + [nb]
                         consider(nb, related_tier, newpath,
                                  {"from": node, "kind": kind, "detail": detail})
-                        if nb not in visited and len(results) < _EXPOSURE_CAP:
+                        if nb not in visited and len(results) < cap:
                             visited.add(nb)
                             nxt.append((nb, newpath))
                 frontier = nxt
@@ -198,7 +206,7 @@ def _compute_exposure(owned: set[str], watching: set[str]) -> list[dict]:
     expand(owned, "owned", "owned-related")
     ordered = sorted(results.values(),
                      key=lambda d: (-RANK[d["tier"]], d["hops"], d["ticker"]))
-    return ordered[:_EXPOSURE_CAP]
+    return ordered[:cap]
 
 
 def exposure_detail() -> list[dict]:

@@ -43,13 +43,42 @@ def available() -> bool:
     return enabled() and _lib_available()
 
 
-@lru_cache(maxsize=1)
+def _resolve_device() -> tuple[str, str]:
+    """(device, compute_type). 'auto' uses the GPU if present (Power Mode on a strong box),
+    else CPU. GPU → float16; CPU → int8 (fast, low-memory). Always degrades to CPU."""
+    dev = os.getenv("NEWSIMPACT_ASR_DEVICE", "cpu").lower()
+    if dev in ("cuda", "auto"):
+        try:
+            import torch
+            if torch.cuda.is_available():
+                return "cuda", "float16"
+        except Exception:  # noqa: BLE001
+            pass
+        return "cpu", "int8"  # asked for GPU but none available → CPU
+    return "cpu", "int8"
+
+
+_model_cache: dict[tuple, object] = {}
+_model_lock = __import__("threading").Lock()
+
+
 def _model():
+    """Load (and cache) the Whisper model for the current model+device. Keyed so a live
+    profile switch (e.g. CPU→GPU) rebuilds instead of returning a stale model."""
     from faster_whisper import WhisperModel
 
     name = os.getenv("NEWSIMPACT_ASR_MODEL", "tiny.en")  # laptop default; base.en/small.en on bigger boxes
-    # int8 on CPU is the fast, low-memory path.
-    return WhisperModel(name, device="cpu", compute_type="int8")
+    device, compute_type = _resolve_device()
+    key = (name, device, compute_type)
+    with _model_lock:
+        m = _model_cache.get(key)
+        if m is None:
+            try:
+                m = WhisperModel(name, device=device, compute_type=compute_type)
+            except Exception:  # noqa: BLE001 — GPU/model init failed → fall back to CPU int8
+                m = WhisperModel(name, device="cpu", compute_type="int8")
+            _model_cache[key] = m
+        return m
 
 
 def _audio_stream_url(channel_id: str) -> str:
@@ -110,9 +139,11 @@ def transcribe_channel(channel_id: str, seconds: float = 20.0) -> list[str]:
 
 
 def status() -> dict:
+    device = _resolve_device()[0] if available() else None
     return {
         "enabled": enabled(),
         "library": _lib_available(),
         "active": available(),
         "model": os.getenv("NEWSIMPACT_ASR_MODEL", "tiny.en") if available() else None,
+        "device": device,
     }

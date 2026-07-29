@@ -332,7 +332,13 @@ def connect(text: str) -> dict:
                    if a.discovery.startswith("co-mention") and a.direction != "uncertain"]
     rest = [a for a in seconds if a not in com_decided]
     combined = ripple_affected[:8] + com_decided + rest
-    affected.extend(combined[:MAX_SECOND])
+    max_second = MAX_SECOND  # Power Mode widens the second-order fan-out on strong machines
+    try:
+        from . import power
+        max_second = power.max_second()
+    except Exception:  # noqa: BLE001
+        pass
+    affected.extend(combined[:max_second])
 
     # Meta-labeler (#8) running LIVE: size each signal's confidence by the name's regime.
     try:

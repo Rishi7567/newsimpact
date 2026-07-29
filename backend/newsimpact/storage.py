@@ -19,8 +19,8 @@ _MODELS = os.path.join(_BACKEND, "models")
 # Files the live app writes and that grow with use (bounded, but user-clearable).
 # portfolio.json is user holdings — private, kept out of git and out of "clear".
 _RUNTIME_FILES = ("track_record.jsonl", "track_outcomes.json", "comention.json",
-                  "ledger_1d.json")
-_PRIVATE_FILES = ("portfolio.json",)
+                  "ledger_1d.json", "transcripts.jsonl")
+_PRIVATE_FILES = ("portfolio.json", "llm_config.json", "mode.json")
 _RUNTIME_DIRS = ("raw",)
 
 
@@ -105,7 +105,7 @@ def model_cache() -> dict:
 def clear_runtime() -> dict:
     """Reset the app's runtime state (prediction log, co-mention graph, scrape cache).
     Never touches build artifacts or model weights. Returns what was freed."""
-    from . import comention, ledger, track_record
+    from . import comention, ledger, track_record, transcripts
 
     freed = 0
     cleared: list[str] = []
@@ -119,6 +119,9 @@ def clear_runtime() -> dict:
     lg = ledger.clear()
     if lg:
         freed += lg; cleared.append("ledger_1d")
+    ts = transcripts.clear()
+    if ts:
+        freed += ts; cleared.append("transcripts")
 
     for d in _RUNTIME_DIRS:
         full = os.path.join(_DATA, d)
