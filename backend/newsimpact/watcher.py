@@ -370,7 +370,8 @@ class Watcher:
         except Exception:
             pass
         decided = [a for a in c.get("affected", []) if a.get("direction") != "uncertain"]
-        nov = c.get("novelty") or 0.0
+        raw_nov = c.get("novelty")   # may be None when there's no novelty corpus yet
+        nov = raw_nov or 0.0
 
         # #2d: reward NON-OBVIOUS impacts (ripple/supply-chain/specific), not the trivial link
         nonobvious = any(
@@ -384,8 +385,11 @@ class Watcher:
         score = round(min(1.0, 0.35 * nov + 0.30 * maxconf
                           + 0.20 * (1.0 if nonobvious else 0.0) + 0.15 * ev_sev), 3)
 
-        # #2c: suppress low-novelty echoes (already priced in) even if relevant
-        is_echo = nov < 0.20
+        # #2c: suppress low-novelty echoes (already priced in) even if relevant — but ONLY
+        # when we actually MEASURED low novelty. A missing measurement (no corpus yet — a
+        # fresh install or just after a data-clear) must NOT be mistaken for an echo, or
+        # nothing would ever escalate to an alert.
+        is_echo = raw_nov is not None and raw_nov < 0.20
         status = "alert" if ((decided or nov > 0.55) and not is_echo) else "calm"
 
         # Feature 1 / A2 — YOUR holdings get special attention: a decided move on a name
@@ -418,10 +422,10 @@ class Watcher:
             if url and _article_enabled():
                 self._spawn_article_enrich(r, text, url)
 
-            from . import llm_score, trader_brain
-            if trader_brain.available():
-                r.brain = trader_brain.reason(text, _brain_context(c))
-            # Phase C: optional advisory LLM directional read — async, off the lock.
+            # ONE optional advisory LLM read per alert — async, off the lock. (The older
+            # narrative 'trader_brain' path was redundant with this and has been consolidated
+            # away, so a key never triggers two LLM calls for the same alert.)
+            from . import llm_score
             if llm_score.available():
                 self._spawn_ai_score(r, text, _brain_context(c))
             # Phase D: earnings surprise (beat/miss vs estimate) on earnings-related alerts.

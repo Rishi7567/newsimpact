@@ -541,6 +541,19 @@ def main() -> None:
         return f"{len(items)} real items -> {len(th)} themes"
     check("cluster", cluster)
 
+    def alert_escalation():
+        from newsimpact.watcher import Watcher
+        w = Watcher()
+        # a decided, market-moving headline must escalate to an ALERT even with no novelty
+        # corpus (fresh install / just-cleared data) — a missing novelty measurement must not
+        # be mistaken for an "already priced-in" echo, or nothing would ever alert.
+        r = w.process_text("CNBC", "website",
+                           "Nvidia abruptly cuts full-year guidance, warns on profit; shares plunge")
+        assert r.status == "alert" and len(w.alerts) == 1
+        assert any(a["direction"] in ("up", "down") for a in r.affected)
+        return f"escalated: {r.status}, {len(r.affected)} affected"
+    check("alert escalation (empty novelty corpus)", alert_escalation)
+
     def stance():
         from newsimpact.stance import classify_binary
         r = classify_binary("We are in no hurry to cut rates and will stay restrictive for longer.")
