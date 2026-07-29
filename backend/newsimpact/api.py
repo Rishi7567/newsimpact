@@ -71,7 +71,7 @@ def _watch_loop():
     ASR_SWEEP_INTERVAL = 25.0   # transcribe one channel at most this often (heavy tier)
     ASR_WINDOW_S = 20.0         # seconds of audio per ASR pass
 
-    from . import portfolio
+    from . import portfolio, power
 
     w = Watcher(on_change=_notify_change)
     # A2 — special attention to YOUR names: seed per-ticker feeds for owned+watching so
@@ -131,7 +131,7 @@ def _watch_loop():
 
         # Tier 0: the bandit picks which eligible feeds to spend this tick's budget on;
         # each is polled in its own worker so slow I/O never stalls the 1s scheduler.
-        for name in poller.select_to_poll(now):
+        for name in poller.select_to_poll(now, budget=power.feed_budget()):
             if name in feed_in_flight:
                 continue
             feed_in_flight.add(name)
@@ -180,38 +180,48 @@ def _watch_loop():
 
             threading.Thread(target=_sweep, daemon=True).start()
 
-        # Tier 3 — ASR ("listen, don't just look"). Opt-in heavy tier: transcribe ONE
-        # channel per cycle (the bandit's pick), never all six. Off by default.
+        # Tier 3 — ASR ("listen, don't just look"). Laptop: transcribe ONE channel per
+        # cycle (the bandit's pick). Power Mode: cover EVERY channel each sweep (sequentially
+        # within one worker — safe on shared GPU/CPU), so nothing on-air is missed. Off by
+        # default; always off the scheduler tick, gated so sweeps never overlap.
         if (asr.available() and now - last_asr >= ASR_SWEEP_INTERVAL
                 and not _watch_state.get("asr_running")):
             last_asr = now
             polled = True
             _watch_state["asr_running"] = True
-            pick = channel_bandit.select(list(DEFAULT_CHANNELS.keys()), 1)
-            asr_sid = pick[0] if pick else None
+            if power.asr_all_channels():
+                asr_batch = list(DEFAULT_CHANNELS.keys())
+            else:
+                asr_batch = channel_bandit.select(list(DEFAULT_CHANNELS.keys()), 1)
 
-            def _asr(sid: str):
+            def _asr_one(sid: str):
+                cid = DEFAULT_CHANNELS[sid]
+                got_alert = got_relevant = False
+                for line in asr.transcribe_channel(cid, seconds=ASR_WINDOW_S):
+                    r = w.process_text(sid, "channel", line, via="asr")  # heard on-air
+                    if r is None:
+                        continue
+                    if r.status == "alert":
+                        got_alert = True
+                        poller.set_alert()
+                    elif r.affected:
+                        got_relevant = True
+                channel_bandit.update(sid, 1.0 if got_alert else (0.5 if got_relevant else 0.0))
+
+            def _asr(batch: list):
                 try:
-                    cid = DEFAULT_CHANNELS[sid]
-                    got_alert = got_relevant = False
-                    for line in asr.transcribe_channel(cid, seconds=ASR_WINDOW_S):
-                        r = w.process_text(sid, "channel", line)
-                        if r is None:
-                            continue
-                        r.via = "asr"  # spoken audio, not the on-screen banner
-                        if r.status == "alert":
-                            got_alert = True
-                            poller.set_alert()
-                        elif r.affected:
-                            got_relevant = True
-                    channel_bandit.update(sid, 1.0 if got_alert else (0.5 if got_relevant else 0.0))
-                except Exception:
-                    pass
+                    for sid in batch:
+                        if not _watch_state["running"]:
+                            break
+                        try:
+                            _asr_one(sid)
+                        except Exception:
+                            pass
                 finally:
                     _watch_state["asr_running"] = False
 
-            if asr_sid:
-                threading.Thread(target=_asr, args=(asr_sid,), daemon=True).start()
+            if asr_batch:
+                threading.Thread(target=_asr, args=(asr_batch,), daemon=True).start()
             else:
                 _watch_state["asr_running"] = False
 
@@ -282,8 +292,9 @@ from contextlib import asynccontextmanager  # noqa: E402
 
 @asynccontextmanager
 async def _lifespan(app):
-    try:  # apply any locally-saved AI key (set via the UI) before serving
-        from . import settings_store
+    try:  # apply saved Power-Mode profile + any locally-saved AI key before serving
+        from . import power, settings_store
+        power.load()
         settings_store.load_into_env()
     except Exception:
         pass
@@ -335,8 +346,9 @@ def health() -> dict:
         "realtime_connected": bool(realtime._state.get("connected")),
         "llm_brain": bool(os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY")),
     }
-    from . import llm_score
+    from . import llm_score, power
     components["llm_scorer"] = llm_score.status()  # Phase C: optional advisory read
+    components["mode"] = {"profile": power.profile(), "is_power": power.is_power()}
     poller = _watch_state.get("poller")  # type: ignore
     if poller is not None:
         components["ingest"] = poller.stats()
@@ -615,6 +627,60 @@ class LlmKeyRequest(BaseModel):
     key: str | None = None        # for gemini/groq
     model: str | None = None      # for ollama
     host: str | None = None       # for ollama (optional)
+
+
+class ModeRequest(BaseModel):
+    profile: str  # 'laptop' | 'power'
+
+
+@app.get("/settings/mode")
+def settings_mode_get() -> dict:
+    """Power Mode status + resolved settings + detected machine capabilities."""
+    from . import power
+
+    return power.status()
+
+
+@app.post("/settings/mode")
+def settings_mode_set(req: ModeRequest) -> dict:
+    """Switch between laptop-safe and full-power (applied live, saved locally, no restart)."""
+    from . import power
+
+    res = power.set_profile(req.profile)
+    if res.get("ok") is False:
+        raise HTTPException(status_code=422, detail=res.get("error", "invalid profile"))
+    return res
+
+
+@app.get("/transcripts")
+def transcripts_get(limit: int = 200) -> dict:
+    """Power Mode's durable local transcript history (newest first). Empty if not enabled."""
+    from . import transcripts
+
+    return {"count": transcripts.count(), "rows": transcripts.recent(limit)}
+
+
+@app.get("/transcripts/export")
+def transcripts_export(format: str = "json", limit: int = 5000):
+    """Export the transcript history for search/backtest (CSV or JSON)."""
+    from . import transcripts
+
+    rows = transcripts.export_rows(limit)
+    if format.lower() == "csv":
+        import csv
+        import io
+
+        from fastapi.responses import Response
+
+        cols = ["ts", "source", "kind", "via", "text", "tickers"]
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
+        writer.writeheader()
+        for r in rows:
+            writer.writerow({**r, "tickers": " ".join(r.get("tickers", []))})
+        return Response(content=buf.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=newsimpact_transcripts.csv"})
+    return {"count": len(rows), "rows": rows}
 
 
 @app.get("/settings/llm")

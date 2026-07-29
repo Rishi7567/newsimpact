@@ -76,6 +76,8 @@ def api_catalog() -> dict:
             {"method": "GET", "path": "/stream", "desc": "SSE push of reads/alerts/quotes (event-driven)"},
             {"method": "GET", "path": "/watch/state", "desc": "latest reads + alerts (poll)"},
             {"method": "POST", "path": "/connect", "desc": "any news text -> affected stocks"},
+            {"method": "GET/POST", "path": "/settings/mode", "desc": "Power Mode: laptop ↔ full-power + machine capabilities"},
+            {"method": "GET", "path": "/transcripts", "desc": "durable local transcript history (Power Mode)"},
             {"method": "GET/POST", "path": "/portfolio", "desc": "get/set local holdings — owned + watching (private)"},
             {"method": "GET", "path": "/portfolio/exposure", "desc": "held + related names with the path back to a holding"},
             {"method": "GET", "path": "/brief", "desc": "daily brief + honest scorecard"},

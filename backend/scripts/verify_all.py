@@ -276,6 +276,41 @@ def main() -> None:
         return "scorer no-op without key; validation + masking + provider-switch OK"
     check("optional LLM scorer + key store (#3)", llm_scorer)
 
+    def power_mode():
+        import os as _os
+        import tempfile as _tmp
+
+        from newsimpact import connect as C, ingest as I, portfolio as PF, power, transcripts as T
+        power._reset_for_tests(_os.path.join(_tmp.mkdtemp(), "mode.json"))
+        # laptop profile MUST equal today's constants (regression-proof)
+        assert power.profile() == "laptop"
+        assert power.feed_budget() == I.FEED_BUDGET_PER_TICK
+        assert power.max_second() == C.MAX_SECOND
+        assert power.graph_hops() == PF._MAX_HOPS and power.exposure_cap() == PF._EXPOSURE_CAP
+        assert power.article_all_reads() is False and power.asr_all_channels() is False
+        assert power.persist_transcripts() is False
+        # power flips the knobs + sets env for env-driven ones
+        st = power.set_profile("power")
+        assert st["is_power"] and power.feed_budget() > I.FEED_BUDGET_PER_TICK
+        assert power.graph_hops() >= 3 and power.persist_transcripts() is True
+        assert _os.getenv("NEWSIMPACT_ASR") == "1" and _os.getenv("NEWSIMPACT_MAX_RECORDS") == "100000"
+        assert power.set_profile("turbo").get("ok") is False  # bad profile rejected
+        caps = power.capabilities()
+        assert set(("gpu", "cpu_count", "recommended", "faster_whisper")) <= set(caps)
+        # transcript store: append / recent (newest first) / rotate-safe / clear
+        d = _tmp.mkdtemp()
+        T._reset_for_tests(_os.path.join(d, "t.jsonl"))
+        for i in range(5):
+            T.append("CNBC", "website", f"headline {i}", tickers=["NVDA"], via="asr")
+        assert T.count() == 5 and T.recent(3)[0]["text"] == "headline 4"
+        assert T.recent(3)[0]["via"] == "asr"
+        T.clear()
+        assert T.count() == 0
+        power._reset_for_tests(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+                                             "data", "mode.json"))
+        return f"laptop==constants OK; power flips knobs; caps rec={caps['recommended']}"
+    check("power mode + transcripts", power_mode)
+
     def earnings_surprise():
         from newsimpact import earnings as E
         from newsimpact.watcher import Watcher
