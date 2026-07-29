@@ -579,6 +579,21 @@ def main() -> None:
         return f"TE directional OK; directed edges={edges}"
     check("causal graph (transfer entropy)", causal_graph)
 
+    def learned_propagation():
+        from newsimpact import propagation as PP
+        st = PP.status()
+        # loader gates on the OOS 'enabled' flag; propagate returns bounded, confident preds or []
+        r = PP.propagate("NVDA", "up", 3)
+        assert isinstance(r, list)
+        for x in r:
+            assert 0.0 <= x["p"] <= 1.0 and x["direction"] in ("up", "down")
+            assert 0.5 <= x["confidence"] <= 0.82 and abs(x["p"] - 0.5) >= 0.06 - 1e-9
+        # honesty gate: a trained-but-not-validated model must be a no-op
+        if st["trained"] and not st["enabled"]:
+            assert PP.available() is False and PP.propagate("NVDA", "up") == []
+        return f"trained={st['trained']} enabled={st['enabled']} confident_preds={len(r)}"
+    check("learned propagation (#3, OOS-gated)", learned_propagation)
+
     def hawkes_cascade():
         from newsimpact import hawkes
         hawkes._reset_for_tests()

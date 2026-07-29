@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
-from . import causal, linker, returns_cache, ripple, themes
+from . import causal, linker, propagation, returns_cache, ripple, themes
 from .universe import by_ticker
 
 CORR_MIN = 0.20
@@ -50,6 +50,7 @@ class Affected:
     corr: float | None = None
     corr_p: float | None = None
     regimeP: float | None = None  # meta-labeler P(signal correct | current regime)
+    model_p: float | None = None  # #3 learned-propagation P(up) second opinion (OOS-validated)
     lead: float | None = None     # lead-lag score (>0 = leads the tape)
     unusualVolume: float | None = None  # recent volume ratio vs 20d avg (>=1.5 flagged)
     magnitude: dict | None = None  # Phase 3: {lo, hi, point, bucket, basis, confidence}
@@ -258,7 +259,6 @@ def connect(text: str) -> dict:
                     round(min(0.82, 0.5 + 2.0 * te + 0.15 * abs(corr_e)), 2), "causal-lead",
                     f"{e.ticker} causally leads {nb} (effTE {te:.3f}, corr {corr_e:+.2f}) → {nd}",
                     corr=corr_e))
-
     # ── grounding via the returns cache (semantic ∪ statistical candidates) ───────
     basket_ret = returns_cache.basket_returns(basket) if returns_cache.available() else None
     corrs = returns_cache.all_correlations(basket_ret) if basket_ret is not None else {}
@@ -378,6 +378,32 @@ def connect(text: str) -> dict:
                     if a.direction != "uncertain":
                         a.confidence = round(0.75 * a.confidence + 0.25 * rp, 2)
     except Exception:
+        pass
+
+    # #3 Learned-propagation CONFIRMATION (gated, OOS-validated): a small net's second opinion
+    # on the second-order names we already surface — agreement lifts confidence, disagreement
+    # lowers it. Refines existing names rather than spamming new ones (they share the edge graph).
+    try:
+        if propagation.available() and basket_dir != 0:
+            pdir = "up" if basket_dir > 0 else "down"
+            pred: dict[str, tuple[str, float]] = {}
+            for e in first:
+                for pr in propagation.propagate(e.ticker, pdir, k=12):
+                    pred.setdefault(pr["ticker"], (pr["direction"], pr["p"]))
+            for a in affected:
+                if a.order != "second" or a.direction not in ("up", "down"):
+                    continue
+                got = pred.get(a.ticker)
+                if not got:
+                    continue
+                a.model_p = got[1]
+                if got[0] == a.direction:
+                    a.confidence = round(min(0.9, a.confidence * 1.08), 2)
+                    a.basis += f" · model-confirmed (p={got[1]})"
+                else:
+                    a.confidence = round(a.confidence * 0.92, 2)
+                    a.basis += f" · model-doubts (p={got[1]})"
+    except Exception:  # noqa: BLE001 — a refinement, never fatal
         pass
 
     # Lead-lag tag (#2b): does this name front-run the tape?

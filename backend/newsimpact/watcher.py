@@ -378,7 +378,7 @@ class Watcher:
         nonobvious = any(
             a.get("discovery") in ("ripple-graph", "supply-chain", "statistical",
                                    "semantic+statistical", "co-mention", "co-mention+statistical",
-                                   "causal-lead")
+                                   "causal-lead", "learned-propagation")
             for a in decided
         )
         maxconf = max((a.get("confidence", 0.0) for a in decided), default=0.0)

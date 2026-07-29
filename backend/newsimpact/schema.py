@@ -26,7 +26,9 @@ SIGNAL_SCHEMA: dict = {
                     "beat/miss vs the analyst estimate (filled on earnings-related alerts).",
         "discovery": "'named' | 'ripple-graph' | 'supply-chain' | 'statistical' | "
                      "'semantic' | 'co-mention' | 'theme-proxy' | 'fast-gate' | "
-                     "'causal-lead' (directed transfer-entropy link: this name is LED by a named one)",
+                     "'causal-lead' (directed transfer-entropy link: this name is LED by a named "
+                     "one) | 'learned-propagation' (small OOS-validated net predicts this "
+                     "neighbor's direction)",
         "basis": "string — plain-English reason",
         "corr": "number|null — historical correlation to the theme basket",
         "regimeP": "number|null — meta-labeler P(signal correct | regime)",

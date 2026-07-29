@@ -346,9 +346,11 @@ def health() -> dict:
         "realtime_connected": bool(realtime._state.get("connected")),
         "llm_brain": bool(os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY")),
     }
-    from . import llm_score, power
+    from . import causal, llm_score, power, propagation
     components["llm_scorer"] = llm_score.status()  # Phase C: optional advisory read
     components["mode"] = {"profile": power.profile(), "is_power": power.is_power()}
+    components["causal_graph"] = causal.stats() if causal.available() else {"leaders": 0}
+    components["propagation"] = propagation.status()  # #3 learned graph propagation (gated)
     poller = _watch_state.get("poller")  # type: ignore
     if poller is not None:
         components["ingest"] = poller.stats()
