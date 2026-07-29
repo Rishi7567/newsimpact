@@ -98,7 +98,10 @@ Power **off** changes nothing. It raises **coverage & depth**, not the honest ac
 | Feature | What it does |
 |---|---|
 | **Ripple graph** | Market-residual correlation surfaces suppliers/competitors/correlated names filings never mention |
+| **Causal graph (transfer entropy)** | A **directed**, nonlinear "who-leads-whom" graph — X's past genuinely precedes Y's next move — beyond what correlation can see. Shown as directed links in the evidence graph |
 | **Co-mention graph** | Learns live which companies the news keeps pairing — a compounding, non-back-fillable asset |
+| **Event cascades (Hawkes)** | A self-exciting point process flags when a **cluster of related alerts is building** (vs a one-off) and how long impact persists |
+| **Learned propagation (OOS-validated)** | A small neural net gives a **second opinion** on second-order names — but only after it beat the correlation baseline in **walk-forward, embargoed** validation; otherwise it stays disabled (honest by construction) |
 | **Lead-lag + abnormal volume** | Flags names that front-run the tape or show unusual positioning |
 | **Dempster-Shafer fusion** | Combines reliability-weighted evidence into a conviction **and** an uncertainty |
 
@@ -266,6 +269,9 @@ python -m venv .venv
 .venv/Scripts/python -m scripts.build_universe
 .venv/Scripts/python -m scripts.train_stance_binary
 .venv/Scripts/python -m scripts.generate_golden_path
+# optional advanced grounding (both git-ignored artifacts; the app degrades gracefully without them):
+.venv/Scripts/python -m scripts.build_causal_graph     # directed transfer-entropy graph
+.venv/Scripts/python -m scripts.train_propagation      # learned propagation (auto-disables if it fails OOS validation)
 
 # 3) Run the API
 .venv/Scripts/python -m uvicorn newsimpact.api:app --port 8000
