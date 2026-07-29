@@ -18,19 +18,6 @@ function color(d: string) {
   return d === "down" ? "text-down" : d === "up" ? "text-up" : "text-muted";
 }
 
-// #4: plain-English framing — surprise (novelty), freshness, and fade/follow guidance.
-function guidance(r: WatchRead): string {
-  const ageMin = r.ts ? Math.max(0, Date.now() / 1000 - r.ts) / 60 : 999;
-  const nov = r.novelty ?? 0;
-  const surprise = nov > 0.7 ? "high surprise" : nov > 0.4 ? "notable" : "expected";
-  const stance =
-    ageMin < 5
-      ? "fresh — follow, drift likely (underreaction)"
-      : ageMin < 30
-        ? "developing — confirm the move"
-        : "aging — may be priced in, fade risk";
-  return `${surprise} · ${stance}`;
-}
 
 // Where a signal came from + how it was captured — turns "trust me" into a receipt.
 function sourceBadge(r: WatchRead): { label: string; cls: string; title: string } {
@@ -86,6 +73,11 @@ function AlertCard({ r }: { r: WatchRead }) {
   const explainable = (r.affected ?? []).filter(
     (a) => a.direction !== "uncertain" && ((a.chain?.length ?? 0) > 0 || (a.evidence?.length ?? 0) > 0),
   );
+  // declutter: the deep detail (AI read, earnings, cross-connect, evidence) is tucked behind
+  // one "Why?" expander so the live feed stays scannable.
+  const earningsList = (r.affected ?? []).filter((a) => a.earnings);
+  const hasCross = !!r.cross && r.cross.length > 0;
+  const hasDetail = explainable.length > 0 || !!r.ai || earningsList.length > 0 || hasCross;
   return (
     <div className={`animate-flash rounded-md border bg-panel2 p-2.5 ${tierCardBorder(r.portfolio_hit)}`}>
       <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -158,65 +150,10 @@ function AlertCard({ r }: { r: WatchRead }) {
           ))}
         </div>
       )}
-      <p className="mt-0.5 text-[10px] text-warn/90">{guidance(r)}</p>
-      {r.ai && (
-        <p className="mt-1 flex items-center gap-1 text-[11px]" title={`Optional AI second opinion (${r.ai.provider ?? "llm"}) — advisory only; it never changes our numbers or track record`}>
-          <Sparkle size={11} className="text-muted" />
-          <span className="text-muted">AI read: </span>
-          {r.ai.direction === "unclear" ? (
-            <span className="text-muted">unclear</span>
-          ) : (
-            <span className={r.ai.direction === "down" ? "text-down" : "text-up"}>
-              {r.ai.direction === "down" ? "bearish ▼" : "bullish ▲"} ({Math.round(r.ai.confidence * 100)}%)
-            </span>
-          )}
-          {r.ai.rationale ? <span className="text-muted"> — {r.ai.rationale}</span> : null}
-          <span className="text-muted/70"> · advisory</span>
-        </p>
-      )}
-      {r.cross && r.cross.length > 0 && (
-        <p
-          className="mt-1 text-[11px] text-accent/90"
-          title="Power Mode cross-connected this with earlier reads about the same names — independent corroboration, or a lead that beat the wires"
-        >
-          🔗 also seen earlier:{" "}
-          {r.cross.slice(0, 3).map((c, i) => {
-            const ago =
-              c.age_s < 60 ? `${c.age_s}s` : c.age_s < 3600 ? `${Math.round(c.age_s / 60)}m` : `${Math.round(c.age_s / 3600)}h`;
-            return (
-              <span key={i} className="text-muted">
-                {i > 0 ? " · " : ""}
-                <span className="text-ink">{c.source}</span>
-                {c.via === "asr" ? " (on-air)" : ""} {ago} ago
-              </span>
-            );
-          })}
-        </p>
-      )}
-      {r.affected.some((a) => a.earnings) && (
-        <div className="mt-1 flex flex-wrap gap-1.5">
-          {r.affected
-            .filter((a) => a.earnings)
-            .map((a) => {
-              const e = a.earnings!;
-              return (
-                <span
-                  key={`e-${a.ticker}`}
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                    e.beat ? "bg-up/15 text-up" : "bg-down/15 text-down"
-                  }`}
-                  title={`Reported ${e.reported_eps} EPS vs ${e.estimate_eps} estimate (${e.date})`}
-                >
-                  📊 {a.ticker} {e.beat ? "beat" : "miss"}
-                  {e.surprise_pct != null ? ` ${e.surprise_pct > 0 ? "+" : ""}${e.surprise_pct}%` : ""}
-                </span>
-              );
-            })}
-        </div>
-      )}
+      {/* affected stocks — the core, always visible */}
       {r.affected.length > 0 && (() => {
-        // Selectivity (#1): the committed "calls" are shown prominently; low-conviction /
-        // uncertain names are grouped as "watching" (we abstain rather than guess).
+        // Selectivity: committed "calls" shown prominently; low-conviction / uncertain names
+        // grouped as "watching" (we abstain rather than guess).
         const calls = r.affected.filter((a) => a.committed);
         const watching = r.affected.filter((a) => !a.committed);
         return (
@@ -248,30 +185,74 @@ function AlertCard({ r }: { r: WatchRead }) {
           </div>
         );
       })()}
-      {explainable.length > 0 && (
+
+      {/* ONE expander for all the depth — keeps the live feed scannable */}
+      {hasDetail && (
         <div className="mt-1.5">
           <button
             onClick={() => setShowWhy((v) => !v)}
             aria-expanded={showWhy}
             className="rounded bg-bg px-2 py-0.5 text-[10px] font-semibold text-accent transition-colors hover:bg-accent/10 focus:outline-none focus:ring-1 focus:ring-accent"
-            title="Show where this came from and how we connected the dots"
+            title="Sources, AI read, earnings, and how we connected the dots"
           >
-            🔎 {showWhy ? "Hide sources" : "Why? — show the sources"}
+            🔎 {showWhy ? "Hide details" : "Why? — details & sources"}
           </button>
           {showWhy && (
             <div className="mt-1.5 flex flex-col gap-1.5">
+              {r.ai && (
+                <p className="flex items-center gap-1 text-[11px]" title={`Optional AI second opinion (${r.ai.provider ?? "llm"}) — advisory only; never changes our numbers or track record`}>
+                  <Sparkle size={11} className="text-muted" />
+                  <span className="text-muted">AI read: </span>
+                  {r.ai.direction === "unclear" ? (
+                    <span className="text-muted">unclear</span>
+                  ) : (
+                    <span className={r.ai.direction === "down" ? "text-down" : "text-up"}>
+                      {r.ai.direction === "down" ? "bearish ▼" : "bullish ▲"} ({Math.round(r.ai.confidence * 100)}%)
+                    </span>
+                  )}
+                  {r.ai.rationale ? <span className="text-muted"> — {r.ai.rationale}</span> : null}
+                  <span className="text-muted/70"> · advisory</span>
+                </p>
+              )}
+              {earningsList.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {earningsList.map((a) => {
+                    const e = a.earnings!;
+                    return (
+                      <span
+                        key={`e-${a.ticker}`}
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${e.beat ? "bg-up/15 text-up" : "bg-down/15 text-down"}`}
+                        title={`Reported ${e.reported_eps} EPS vs ${e.estimate_eps} estimate (${e.date})`}
+                      >
+                        📊 {a.ticker} {e.beat ? "beat" : "miss"}
+                        {e.surprise_pct != null ? ` ${e.surprise_pct > 0 ? "+" : ""}${e.surprise_pct}%` : ""}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {hasCross && (
+                <p className="text-[11px] text-accent/90" title="Cross-connected with earlier reads about the same names — corroboration, or a lead that beat the wires">
+                  🔗 also seen earlier:{" "}
+                  {r.cross!.slice(0, 3).map((c, i) => {
+                    const ago =
+                      c.age_s < 60 ? `${c.age_s}s` : c.age_s < 3600 ? `${Math.round(c.age_s / 60)}m` : `${Math.round(c.age_s / 3600)}h`;
+                    return (
+                      <span key={i} className="text-muted">
+                        {i > 0 ? " · " : ""}
+                        <span className="text-ink">{c.source}</span>
+                        {c.via === "asr" ? " (on-air)" : ""} {ago} ago
+                      </span>
+                    );
+                  })}
+                </p>
+              )}
               {explainable.map((a) => (
                 <EvidenceGraph key={a.ticker} a={a} />
               ))}
             </div>
           )}
         </div>
-      )}
-      {r.brain?.affected && r.brain.affected.length > 0 && (
-        <p className="mt-1 text-[11px] text-accent">
-          brain: {r.brain.theme} →{" "}
-          {r.brain.affected.map((a) => `${a.ticker} ${a.direction}`).join(", ")}
-        </p>
       )}
     </div>
   );

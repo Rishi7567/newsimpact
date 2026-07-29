@@ -95,9 +95,18 @@ def _confidence(relevance: float | None, corr: float) -> float:
 
 
 def _apply_selectivity(affected) -> None:
-    """The final confidence layer (#5 + #6 + #1): condition on where edge survives, map to
-    our calibrated (empirical) confidence, then gate into a committed 'call' vs a 'watch'.
-    Uncertain-direction names are never committed. All steps degrade to no-ops without data."""
+    """Final stage of the CONFIDENCE PIPELINE (documented here in one place so the layering
+    stays intentional). A name's confidence flows through, in order:
+
+        1. base            — from discovery method + theme strength / correlation (above).
+        2. meta_labeler    — × regime P(signal correct) for the ticker (above).
+        3. abnormal volume — small boost when unusual positioning corroborates (above).
+        4. edge (#5)       — down-weight mega-caps/ETFs, up-weight where drift survives (here).
+        5. calibration (#6)— map to our OWN empirical hit-rate (shrunk + monotonic) (here).
+        6. gate (#1)       — commit ('call') iff >= conviction threshold, else 'watch' (here).
+
+    Steps 4–6 run in this function; each degrades to a no-op without data, and an
+    uncertain-direction name is never committed."""
     from . import calibration, edge
 
     for a in affected:
