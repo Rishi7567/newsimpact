@@ -649,6 +649,17 @@ def settings_mode_set(req: ModeRequest) -> dict:
     res = power.set_profile(req.profile)
     if res.get("ok") is False:
         raise HTTPException(status_code=422, detail=res.get("error", "invalid profile"))
+    # Seamlessness: entering Power, warm the ASR model in the background so the first on-air
+    # transcription isn't a cold load. No-op if faster-whisper isn't installed / ASR is off.
+    if power.is_power():
+        def _warm_asr():
+            try:
+                from . import asr
+                if asr.available():
+                    asr._model()
+            except Exception:  # noqa: BLE001
+                pass
+        threading.Thread(target=_warm_asr, daemon=True).start()
     return res
 
 

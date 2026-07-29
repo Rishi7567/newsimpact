@@ -510,11 +510,13 @@ def main() -> None:
     check("novelty", novelty)
 
     def cluster():
-        from newsimpact.cluster import load_recent_items, cluster
-        items = load_recent_items()
+        from newsimpact.cluster import cluster, load_recent_items
+        items = load_recent_items()  # REAL captured news only — never fabricated
         th = cluster(items)
-        assert len(th) >= 1
-        return f"{len(items)} items -> {len(th)} themes"
+        # with real items, clustering must yield >=1 theme; an empty cache (fresh install
+        # or after a data-clear) is legitimately empty — not a failure, and no fake fill-in.
+        assert (len(th) >= 1) if items else (th == [])
+        return f"{len(items)} real items -> {len(th)} themes"
     check("cluster", cluster)
 
     def stance():
