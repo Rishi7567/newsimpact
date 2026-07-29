@@ -64,3 +64,7 @@ desktop.ini
 *.swp
 .idea/
 .vscode/
+
+PLAN-advanced-graph.md
+backend/data/causal_graph.json
+backend/data/propagation.npz

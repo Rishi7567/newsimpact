@@ -376,7 +376,8 @@ class Watcher:
         # #2d: reward NON-OBVIOUS impacts (ripple/supply-chain/specific), not the trivial link
         nonobvious = any(
             a.get("discovery") in ("ripple-graph", "supply-chain", "statistical",
-                                   "semantic+statistical", "co-mention", "co-mention+statistical")
+                                   "semantic+statistical", "co-mention", "co-mention+statistical",
+                                   "causal-lead")
             for a in decided
         )
         maxconf = max((a.get("confidence", 0.0) for a in decided), default=0.0)

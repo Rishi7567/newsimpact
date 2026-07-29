@@ -554,6 +554,31 @@ def main() -> None:
         return f"escalated: {r.status}, {len(r.affected)} affected"
     check("alert escalation (empty novelty corpus)", alert_escalation)
 
+    def causal_graph():
+        import numpy as np
+
+        from newsimpact import causal
+        from scripts.build_causal_graph import _effective_te, _te
+        # transfer-entropy math: a constructed X->Y lead is directional, independence ~0
+        rng = np.random.default_rng(0)
+        x = rng.integers(0, 3, 1500)
+        y = np.empty_like(x); y[0] = 0; y[1:] = x[:-1]  # y follows x by 1 step
+        assert _te(y[1:], y[:-1], x[:-1]) > _te(x[1:], x[:-1], y[:-1])  # X leads Y
+        a = rng.integers(0, 3, 1500); b = rng.integers(0, 3, 1500)
+        assert _effective_te(b[1:], b[:-1], a[:-1], rng) < 0.05      # independent ~ 0
+        # runtime loader degrades gracefully; when a graph is present, edges are directed
+        edges = 0
+        if causal.available():
+            edges = causal.stats()["edges"]
+            assert edges > 0
+            leaders = list(causal._graph().keys())
+            e0 = causal.leads(leaders[0], 1)[0]
+            assert set(("neighbor", "te", "corr", "direction")) <= set(e0)
+        else:
+            assert causal.leads("NVDA") == []  # no file -> clean no-op
+        return f"TE directional OK; directed edges={edges}"
+    check("causal graph (transfer entropy)", causal_graph)
+
     def stance():
         from newsimpact.stance import classify_binary
         r = classify_binary("We are in no hurry to cut rates and will stay restrictive for longer.")

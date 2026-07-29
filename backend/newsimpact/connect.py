@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
-from . import linker, returns_cache, ripple, themes
+from . import causal, linker, returns_cache, ripple, themes
 from .universe import by_ticker
 
 CORR_MIN = 0.20
@@ -241,6 +241,23 @@ def connect(text: str) -> dict:
                 ripple_affected.append(Affected(
                     nb, meta.get("name", nb), meta.get("kind", "stock"), "second", base_dir,
                     0.55, "supply-chain", f"supply-chain link to {e.ticker}"))
+            # #1 DIRECTED CAUSAL leads (transfer entropy): names the named company tends to
+            # LEAD — a nonlinear, directional link correlation can't see. Direction comes from
+            # the stored correlation sign; significance already gated when the graph was built.
+            for edge in causal.leads(e.ticker):
+                nb = edge["neighbor"]
+                if nb in first_tickers or nb in basket_set or nb in ripple_tks:
+                    continue
+                ripple_tks.add(nb)
+                corr_e = float(edge.get("corr", 0.0))
+                nd = "up" if (1 if corr_e >= 0 else -1) * basket_dir > 0 else "down"
+                te = float(edge.get("te", 0.0))
+                meta = bt.get(nb, {})
+                ripple_affected.append(Affected(
+                    nb, meta.get("name", nb), meta.get("kind", "stock"), "second", nd,
+                    round(min(0.82, 0.5 + 2.0 * te + 0.15 * abs(corr_e)), 2), "causal-lead",
+                    f"{e.ticker} causally leads {nb} (effTE {te:.3f}, corr {corr_e:+.2f}) → {nd}",
+                    corr=corr_e))
 
     # ── grounding via the returns cache (semantic ∪ statistical candidates) ───────
     basket_ret = returns_cache.basket_returns(basket) if returns_cache.available() else None
