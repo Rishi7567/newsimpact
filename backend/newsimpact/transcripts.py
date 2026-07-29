@@ -22,6 +22,8 @@ _MAX_LINES = 200_000        # hard cap — oldest rows rotate out
 _TRIM_EVERY = 500           # amortize the O(n) rotation
 _lock = threading.Lock()
 _appends = 0
+# in-memory index of recent rows for fast cross-connection (refinement #1) — bounded
+_recent_buf: "deque[dict]" = deque(maxlen=3000)
 
 
 def append(source: str, kind: str, text: str, ts: float | None = None,
@@ -38,6 +40,7 @@ def append(source: str, kind: str, text: str, ts: float | None = None,
     }
     try:
         with _lock:
+            _recent_buf.append(row)  # in-memory index for cross-connection
             with open(_PATH, "a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
             _appends += 1
@@ -46,6 +49,43 @@ def append(source: str, kind: str, text: str, ts: float | None = None,
                 _trim_locked()
     except Exception:  # noqa: BLE001 — persistence must never break the pipeline
         pass
+
+
+def find_related(tickers: list[str], exclude_source: str = "", window_s: float = 21600.0,
+                 limit: int = 5, min_shared: int = 1) -> list[dict]:
+    """Refinement #1 — cross-connect a breaking item with what was heard/read EARLIER.
+    Scans the recent in-memory index for prior rows that share >= min_shared tickers, are
+    within `window_s`, and come from a DIFFERENT source (independent corroboration / a lead
+    that beat the wires). Newest first. Empty in laptop mode (the index only fills when Power
+    Mode persists transcripts). Thread-safe: iterates a snapshot, never the live deque."""
+    if not tickers:
+        return []
+    tset = {t for t in tickers if t}
+    if not tset:
+        return []
+    now = time.time()
+    with _lock:
+        buf = list(_recent_buf)  # snapshot — safe against concurrent appends
+    out: list[dict] = []
+    seen_src: set[str] = set()
+    for row in reversed(buf):  # newest first
+        src = row.get("source", "")
+        if src == exclude_source or src in seen_src:
+            continue
+        if now - row.get("ts", 0) > window_s:
+            continue
+        shared = tset & set(row.get("tickers", []))
+        if len(shared) >= min_shared:
+            seen_src.add(src)  # one hit per distinct source (independent corroboration)
+            out.append({
+                "source": src, "via": row.get("via", ""),
+                "age_s": int(now - row.get("ts", now)),
+                "text": (row.get("text", "") or "")[:100],
+                "tickers": sorted(shared),
+            })
+            if len(out) >= limit:
+                break
+    return out
 
 
 def _trim_locked() -> None:
@@ -117,6 +157,7 @@ def clear() -> int:
         except Exception:  # noqa: BLE001
             pass
         _appends = 0
+        _recent_buf.clear()
         return freed
 
 
@@ -125,3 +166,4 @@ def _reset_for_tests(path: str) -> None:
     with _lock:
         _PATH = path
         _appends = 0
+        _recent_buf.clear()

@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 
 _PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                      "data", "mode.json")
@@ -54,6 +55,41 @@ _PROFILES: dict[str, dict] = {
 
 _profile: str = "laptop"
 _settings: dict = dict(_PROFILES["laptop"])
+
+# Refinement #2 — "what Power Mode did for you" (session counters, reset on each activation)
+_stats_lock = threading.Lock()
+_stats: dict = {"full_articles": 0, "on_air_lines": 0, "cross_connections": 0}
+_stats_since: float = 0.0
+
+
+def stat_inc(key: str, n: int = 1) -> None:
+    """Count the EXTRA work Power Mode does. No-op in laptop mode, so it stays honest."""
+    if _profile != "power":
+        return
+    with _stats_lock:
+        _stats[key] = _stats.get(key, 0) + n
+
+
+def _reset_stats() -> None:
+    global _stats_since
+    with _stats_lock:
+        for k in _stats:
+            _stats[k] = 0
+        _stats_since = time.time()
+
+
+def stats() -> dict:
+    """The visible payoff: how much more Power Mode surfaced since it was turned on."""
+    with _stats_lock:
+        s = dict(_stats)
+        s["since"] = _stats_since or None
+    s["is_power"] = is_power()
+    try:
+        from . import transcripts
+        s["transcripts_saved"] = transcripts.count()
+    except Exception:  # noqa: BLE001
+        s["transcripts_saved"] = 0
+    return s
 
 
 def _read_file() -> dict:
@@ -112,6 +148,7 @@ def set_profile(profile: str) -> dict:
         _settings = dict(_PROFILES[profile])
         _apply_env(_settings)
         _write_file({"profile": profile})
+    _reset_stats()  # fresh "what Power did" counters each activation
     return status()
 
 

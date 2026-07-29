@@ -55,6 +55,8 @@ SIGNAL_SCHEMA: dict = {
         "via": "'' | 'asr' — capture method (banner/RSS vs transcribed audio)",
         "ai": "{direction, confidence, rationale, provider} | null — OPTIONAL advisory LLM read "
               "(only when a key/Ollama is set); advisory, never changes the logged track record",
+        "cross": "[{source, via, age_s, text, tickers}] — Power Mode: earlier reads about the "
+                 "same names from OTHER sources (independent corroboration / a lead that beat the wires)",
         "portfolio_hit": "portfolio tier | null — highest-rank holding tier the read touches",
     },
     "synthesis": {

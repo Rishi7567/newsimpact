@@ -94,6 +94,7 @@ class Read:
     body_fetched: bool = False  # Tier 3: full article body was read + re-tagged
     via: str = ""        # capture method: "" (banner OCR / RSS) | "asr" (spoken audio)
     ai: dict | None = None  # Phase C: optional advisory LLM read {direction, confidence, rationale}
+    cross: list = field(default_factory=list)  # Power #1: earlier reads about the same names
 
 
 def _relevant(text: str) -> bool:
@@ -190,6 +191,11 @@ class Watcher:
                             merged[e["type"]] = e
                     r.events = sorted(merged.values(), key=lambda e: -e["severity"])[:4]
                     r.body_fetched = True
+                try:
+                    from . import power
+                    power.stat_inc("full_articles")  # Power #2: count the extra full reads
+                except Exception:  # noqa: BLE001
+                    pass
                 self._changed()
             except Exception:
                 pass
@@ -275,6 +281,12 @@ class Watcher:
             r = self._process_text_locked(source, kind, text, url, relevant_only)
         if r is not None and via:
             r.via = via
+            if via == "asr":
+                try:
+                    from . import power
+                    power.stat_inc("on_air_lines")  # Power #2: count on-air lines heard
+                except Exception:  # noqa: BLE001
+                    pass
         # Power Mode: keep a durable local transcript of everything read (off the lock).
         if r is not None:
             try:
@@ -415,6 +427,17 @@ class Watcher:
             # Phase D: earnings surprise (beat/miss vs estimate) on earnings-related alerts.
             if self._earnings_related(text, r.events):
                 self._spawn_earnings(r)
+            # Power #1: cross-connect with what was heard/read EARLIER (from the durable
+            # transcript history) — independent corroboration, and leads that beat the wires.
+            try:
+                from . import power, transcripts
+                tickers = [a.get("ticker") for a in r.affected if a.get("ticker")]
+                matches = transcripts.find_related(tickers, exclude_source=source)
+                if matches:
+                    r.cross = matches
+                    power.stat_inc("cross_connections", len(matches))
+            except Exception:  # noqa: BLE001
+                pass
             self.alerts.append(r)
             # B5: log every decided call BEFORE the outcome is known — the live
             # track record that makes our accuracy claims checkable.

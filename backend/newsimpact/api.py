@@ -663,6 +663,15 @@ def settings_mode_set(req: ModeRequest) -> dict:
     return res
 
 
+@app.get("/power/stats")
+def power_stats() -> dict:
+    """Refinement #2 — 'what Power Mode did for you' since it was turned on (full articles
+    read, on-air lines heard, cross-connections found, transcripts saved). Cheap to poll."""
+    from . import power
+
+    return power.stats()
+
+
 @app.get("/transcripts")
 def transcripts_get(limit: int = 200) -> dict:
     """Power Mode's durable local transcript history (newest first). Empty if not enabled."""
