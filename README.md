@@ -275,13 +275,26 @@ cd backend
 
 ## Status & roadmap
 
-**Built:** war-room UI + design system; push-first ingest; Aho-Corasick gate + dedup;
-entity linking with disambiguation; typed event taxonomy; ripple + co-mention graphs;
-Dempster-Shafer fusion; event study; live track record + calibration; adaptive watcher;
-FastAPI + SSE.
+**Built:** war-room UI + design system; push-first multi-source ingest (RSS/EDGAR/Google
+News/GDELT/OCR/**ASR**); Aho-Corasick gate + SimHash dedup; entity linking with
+disambiguation; typed event taxonomy; ripple + co-mention graphs; Dempster-Shafer fusion;
+event study; adaptive watcher; FastAPI + SSE.
 
-**Exploring:** local LLM reasoning via Ollama (optional, private); live broadcast-audio
-transcription; broader source packs.
+**Prediction quality:** selective prediction (commit vs. abstain) with a committed-only
+scoreboard; self-calibrating confidence; edge-conditioning; multi-horizon scoring (1/2/5/20d)
++ follow/fade; earnings surprise; optional advisory **AI read** (your own key / local Ollama,
+set & verified in-app).
+
+**Personal:** two-tier portfolio (owned + watching) with multi-hop exposure paths; impact
+magnitude bands; inspectable **evidence graph** with clickable sources; closed-loop daily
+brief + ledger ("grade yesterday's calls").
+
+**Power Mode:** one in-app switch scaling laptop → full-power (all-channel GPU ASR, full-story
+reads, deeper graph, durable local transcript history).
+
+**Exploring:** using the transcript history to cross-connect breaking stories with what was
+heard/read earlier; a visible "what Power Mode did for you" summary; adaptive CPU/RAM
+throttling; broader country source packs.
 
 ---
 
