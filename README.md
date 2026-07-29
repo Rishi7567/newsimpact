@@ -51,6 +51,13 @@ honesty *is* the point.
 Everything runs **locally, key-free, and privacy-first** — external APIs are optional
 enhancements, and the app degrades gracefully without any of them.
 
+### ⚡ Power Mode — one in-app switch, laptop-safe ↔ full-power
+
+| Feature | What it does |
+|---|---|
+| **Power Mode toggle** | A header switch scales the engine to your machine (no code/env edits). **Laptop** (default) is unchanged; **Power** hears **every** channel each sweep (GPU if present), reads the **full story on every item**, walks a **deeper** exposure graph, and keeps a **durable local transcript history** to search & backtest. Applied live, all local. Raises coverage/depth — not the honest accuracy ceiling |
+| **Machine-aware** | Detects GPU / CPU cores / RAM and recommends the right mode; degrades gracefully (no GPU → runs on CPU) |
+
 ### Reading — a 4-tier pipeline that scales from a laptop to a server
 
 | Feature | What it does |

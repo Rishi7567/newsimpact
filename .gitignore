@@ -33,6 +33,8 @@ backend/data/track_outcomes.json
 backend/data/comention.json
 backend/data/ledger_1d.json
 backend/data/llm_config.json
+backend/data/mode.json
+backend/data/transcripts.jsonl
 backend/data/portfolio.json
 backend/data/custom_feeds.json
 
@@ -40,6 +42,7 @@ backend/data/custom_feeds.json
 SESSION-STATE.md
 PLAN-portfolio-provenance.md
 PLAN-selectivity.md
+PLAN-power-mode.md
 backend/data/calibration.json
 RESUME-STRATEGY.md
 MOAT.md

@@ -105,6 +105,20 @@ The engine is deliberately **selective**: rather than call a coin-flip on every 
 $env:NEWSIMPACT_CONVICTION = "0.6"   # the call/abstain line (0.5–0.95; default 0.60)
 ```
 
+### ⚡ Power Mode (strong machines)
+
+Click **⚡ Laptop/Power** in the header to scale the engine to your hardware — no code or env
+edits, applied live, everything local.
+
+- **Laptop** (default): unchanged — samples one channel's audio, reads full articles on alerts,
+  2-hop graph, reads in memory.
+- **Power**: hears **every** channel each sweep (uses the **GPU** if present), reads the **full
+  story on every relevant item**, deeper (3-hop) exposure graph, and keeps a **durable local
+  transcript history** (`GET /transcripts`, export CSV) to search & backtest.
+
+The panel shows your detected **GPU / CPU / RAM** and recommends a mode. API: `GET/POST
+/settings/mode`. For on-air audio also install faster-whisper (`pip install faster-whisper`).
+
 ### Storage & retention (safe to run 24/7)
 
 The app keeps its footprint tiny — runtime data is bounded and everything stays local.

@@ -5,6 +5,7 @@ import { useWall } from "@/lib/store";
 import { getHealth, type Health } from "@/lib/health";
 import { POWELL_SOURCE_ID } from "@/data/sources";
 import AiKeyModal from "./AiKeyModal";
+import PowerModeModal from "./PowerModeModal";
 import Sparkle from "./Sparkle";
 import { getLlmSettings, type LlmSettings } from "@/lib/settings";
 
@@ -24,6 +25,8 @@ export default function Header() {
   }, [aiOpen]);
   const aiWorking = ai?.working === true; // a REAL, verified key
   const aiFailing = ai?.enabled === true && ai?.working === false; // key set but didn't work
+  const [powerOpen, setPowerOpen] = useState(false);
+  const powerOn = (health?.components?.mode as { is_power?: boolean } | undefined)?.is_power === true;
   useEffect(() => {
     let stop = false;
     const tick = async () => {
@@ -85,6 +88,15 @@ export default function Header() {
           {statusLabel}
         </span>
         <button
+          onClick={() => setPowerOpen(true)}
+          className={`flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+            powerOn ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-panel2 text-muted hover:bg-edge"
+          }`}
+          title="Power Mode — scale the engine to your machine (laptop ↔ full power)"
+        >
+          ⚡ {powerOn ? "Power" : "Laptop"}
+        </button>
+        <button
           onClick={() => setAiOpen(true)}
           className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
             aiWorking
@@ -121,6 +133,7 @@ export default function Header() {
         </button>
       </div>
       <AiKeyModal open={aiOpen} onClose={() => setAiOpen(false)} />
+      <PowerModeModal open={powerOpen} onClose={() => setPowerOpen(false)} />
     </header>
   );
 }
