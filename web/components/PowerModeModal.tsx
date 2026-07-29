@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getMode, setMode, getTranscripts, transcriptsExportUrl, type ModeStatus } from "@/lib/mode";
+import {
+  getMode,
+  setMode,
+  getTranscripts,
+  getPowerStats,
+  transcriptsExportUrl,
+  type ModeStatus,
+  type PowerStats,
+} from "@/lib/mode";
 
 // Power Mode — one in-app switch that scales the engine from laptop-safe to full-power on a
 // strong machine (hear every channel, read every story, deeper graph, saved transcript history,
@@ -20,18 +28,34 @@ const POWER_DOES = [
   "Durable transcript history (search + backtest)",
 ];
 
+function Stat({ label, value, accent }: { label: string; value?: number; accent?: boolean }) {
+  return (
+    <div className="rounded bg-bg px-2 py-1">
+      <div className={`font-mono text-[15px] font-bold ${accent ? "text-accent" : "text-ink"}`}>
+        {value ?? "…"}
+      </div>
+      <div className="text-[9px] leading-tight text-muted">{label}</div>
+    </div>
+  );
+}
+
 export default function PowerModeModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [mode, setModeState] = useState<ModeStatus | null>(null);
   const [count, setCount] = useState<number | null>(null);
+  const [stats, setStats] = useState<PowerStats | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) {
-      getMode().then(setModeState);
-      getTranscripts(1).then((t) => setCount(t?.count ?? null));
-      setMsg(null);
-    }
+    if (!open) return;
+    getMode().then(setModeState);
+    getTranscripts(1).then((t) => setCount(t?.count ?? null));
+    setMsg(null);
+    // refresh "what Power did" live while the panel is open
+    const load = () => getPowerStats().then(setStats);
+    load();
+    const id = setInterval(load, 3000);
+    return () => clearInterval(id);
   }, [open]);
 
   useEffect(() => {
@@ -140,21 +164,31 @@ export default function PowerModeModal({ open, onClose }: { open: boolean; onClo
 
         {msg && <p className="mt-2 text-[11px] text-ink">{msg}</p>}
 
-        {/* transcript history (power) */}
+        {/* what Power Mode did for you (live) */}
         {isPower && (
-          <div className="mt-3 flex items-center justify-between rounded bg-panel2 px-2 py-1.5 text-[11px]">
-            <span className="text-muted">
-              Transcript history: <b className="text-ink">{count ?? "…"}</b> rows saved locally
-            </span>
-            {count ? (
+          <div className="mt-3 rounded border border-accent/30 bg-panel2 p-2">
+            <div className="text-[10px] font-bold uppercase tracking-widest text-accent">
+              What Power Mode did — since on
+            </div>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-[11px]">
+              <Stat label="full articles read" value={stats?.full_articles} />
+              <Stat label="on-air lines heard" value={stats?.on_air_lines} />
+              <Stat label="cross-connections found" value={stats?.cross_connections} accent />
+              <Stat label="transcripts saved" value={stats?.transcripts_saved ?? count ?? undefined} />
+            </div>
+            {(count ?? 0) > 0 && (
               <a
                 href={transcriptsExportUrl("csv") ?? undefined}
                 download
-                className="font-semibold text-accent underline decoration-accent/40 hover:decoration-accent"
+                className="mt-2 inline-block text-[11px] font-semibold text-accent underline decoration-accent/40 hover:decoration-accent"
               >
-                ⬇ export CSV
+                ⬇ export transcript history (CSV)
               </a>
-            ) : null}
+            )}
+            <p className="mt-1.5 text-[10px] leading-snug text-muted/70">
+              "Cross-connections" = a breaking item matched to something heard/read earlier from
+              another source — independent corroboration, or a lead that beat the wires.
+            </p>
           </div>
         )}
 

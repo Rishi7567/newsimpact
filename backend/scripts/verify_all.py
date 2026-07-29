@@ -304,11 +304,33 @@ def main() -> None:
             T.append("CNBC", "website", f"headline {i}", tickers=["NVDA"], via="asr")
         assert T.count() == 5 and T.recent(3)[0]["text"] == "headline 4"
         assert T.recent(3)[0]["via"] == "asr"
+        # refinement #1 — cross-connection over the in-memory index
+        import time as _time
+        T.append("bloomberg", "channel", "Nvidia guidance chatter", ts=_time.time() - 300,
+                 tickers=["NVDA"], via="asr")
+        T.append("CNBC", "website", "Nvidia rumor", ts=_time.time() - 120, tickers=["NVDA"])
+        rel = T.find_related(["NVDA"], exclude_source="Reuters")
+        assert len(rel) == 2 and rel[0]["source"] == "CNBC"  # newest first, per-source
+        assert rel[1]["via"] == "asr"
+        assert T.find_related(["NVDA"], exclude_source="bloomberg")[0]["source"] == "CNBC"
+        assert T.find_related([]) == []
+        # refinement #2 — stats gate to Power only, reset on toggle
+        power.set_profile("laptop")
+        power.stat_inc("full_articles", 3)
+        assert power.stats()["full_articles"] == 0  # no-op in laptop (stays honest)
+        power.set_profile("power")
+        power.stat_inc("full_articles", 2)
+        power.stat_inc("cross_connections", 1)
+        s2 = power.stats()
+        assert s2["full_articles"] == 2 and s2["cross_connections"] == 1 and s2["is_power"] is True
+        power.set_profile("laptop")
+        assert power.stats()["full_articles"] == 0  # reset on toggle
         T.clear()
         assert T.count() == 0
         power._reset_for_tests(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
                                              "data", "mode.json"))
-        return f"laptop==constants OK; power flips knobs; caps rec={caps['recommended']}"
+        return (f"laptop==constants OK; power flips knobs; cross-connect {len(rel)}; "
+                f"caps rec={caps['recommended']}")
     check("power mode + transcripts", power_mode)
 
     def earnings_surprise():

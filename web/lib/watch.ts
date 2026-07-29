@@ -78,6 +78,13 @@ export interface WatchRead {
     rationale?: string;
     provider?: string;
   }; // Phase C: optional advisory LLM read (only when a key/Ollama is set)
+  cross?: {
+    source: string;
+    via: string;
+    age_s: number;
+    text: string;
+    tickers: string[];
+  }[]; // Power Mode: earlier reads about the same names (corroboration / lead)
 }
 
 export interface Convergence {

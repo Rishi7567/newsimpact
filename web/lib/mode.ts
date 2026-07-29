@@ -47,6 +47,26 @@ export async function setMode(profile: "laptop" | "power"): Promise<ModeStatus |
   }
 }
 
+export interface PowerStats {
+  is_power: boolean;
+  full_articles: number;
+  on_air_lines: number;
+  cross_connections: number;
+  transcripts_saved: number;
+  since: number | null;
+}
+
+export async function getPowerStats(): Promise<PowerStats | null> {
+  if (!BASE) return null;
+  try {
+    const res = await fetch(`${BASE}/power/stats`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return (await res.json()) as PowerStats;
+  } catch {
+    return null;
+  }
+}
+
 export interface TranscriptRow {
   ts: number;
   source: string;

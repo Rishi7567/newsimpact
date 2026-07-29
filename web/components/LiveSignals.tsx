@@ -174,6 +174,25 @@ function AlertCard({ r }: { r: WatchRead }) {
           <span className="text-muted/70"> · advisory</span>
         </p>
       )}
+      {r.cross && r.cross.length > 0 && (
+        <p
+          className="mt-1 text-[11px] text-accent/90"
+          title="Power Mode cross-connected this with earlier reads about the same names — independent corroboration, or a lead that beat the wires"
+        >
+          🔗 also seen earlier:{" "}
+          {r.cross.slice(0, 3).map((c, i) => {
+            const ago =
+              c.age_s < 60 ? `${c.age_s}s` : c.age_s < 3600 ? `${Math.round(c.age_s / 60)}m` : `${Math.round(c.age_s / 3600)}h`;
+            return (
+              <span key={i} className="text-muted">
+                {i > 0 ? " · " : ""}
+                <span className="text-ink">{c.source}</span>
+                {c.via === "asr" ? " (on-air)" : ""} {ago} ago
+              </span>
+            );
+          })}
+        </p>
+      )}
       {r.affected.some((a) => a.earnings) && (
         <div className="mt-1 flex flex-wrap gap-1.5">
           {r.affected

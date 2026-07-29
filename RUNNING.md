@@ -116,8 +116,14 @@ edits, applied live, everything local.
   story on every relevant item**, deeper (3-hop) exposure graph, and keeps a **durable local
   transcript history** (`GET /transcripts`, export CSV) to search & backtest.
 
+Power also **cross-connects**: a breaking item is matched against what was heard/read earlier
+from another source (independent corroboration, or a lead that beat the wires) — shown as
+"🔗 also seen earlier: …" on the alert. The panel shows a live **"what Power Mode did for you"**
+summary (full articles read, on-air lines heard, cross-connections found, transcripts saved).
+
 The panel shows your detected **GPU / CPU / RAM** and recommends a mode. API: `GET/POST
-/settings/mode`. For on-air audio also install faster-whisper (`pip install faster-whisper`).
+/settings/mode`, `GET /power/stats`. For on-air audio also install faster-whisper
+(`pip install faster-whisper`).
 
 ### Storage & retention (safe to run 24/7)
 
