@@ -13,6 +13,14 @@ import traceback
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Result strings can carry math glyphs (≠, ×, →); the default Windows console is cp1252
+# and would crash the harness on the print, not on the logic. Report in UTF-8 everywhere.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    except (AttributeError, ValueError):
+        pass
+
 PASS, FAIL = 0, 0
 
 
