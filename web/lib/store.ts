@@ -43,6 +43,11 @@ interface WallState {
   addWatching: (t: string) => void;
   removeWatching: (t: string) => void;
   toggleWatchlistOnly: () => void;
+  setWatchlistOnly: (b: boolean) => void;
+
+  // Portfolio-first onboarding overlay — shown on first run, reopenable from the header.
+  onboardingOpen: boolean;
+  setOnboardingOpen: (b: boolean) => void;
 
   // Golden-path demo state
   demoActive: boolean;
@@ -75,6 +80,7 @@ export const useWall = create<WallState>((set, get) => ({
   watchlist: [],
   watching: [],
   watchlistOnly: false,
+  onboardingOpen: false,
   demoActive: false,
   transcriptIndex: 0,
   revealedImpacts: 0,
@@ -121,6 +127,9 @@ export const useWall = create<WallState>((set, get) => ({
       return { watching: list };
     }),
   toggleWatchlistOnly: () => set((s) => ({ watchlistOnly: !s.watchlistOnly })),
+  setWatchlistOnly: (b) => set({ watchlistOnly: b }),
+
+  setOnboardingOpen: (b) => set({ onboardingOpen: b }),
 
   init: (sources, initialLive) =>
     set({ sources, liveSet: initialLive.slice(0, MAX_CONCURRENT_PLAYERS) }),

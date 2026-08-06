@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Header from "@/components/Header";
 import VideoWall from "@/components/VideoWall";
 import ImpactPanel from "@/components/ImpactPanel";
@@ -9,12 +9,14 @@ import LiveSignals from "@/components/LiveSignals";
 import EvaluationPanel from "@/components/EvaluationPanel";
 import TickerTape from "@/components/TickerTape";
 import TranscriptTicker from "@/components/TranscriptTicker";
+import Onboarding from "@/components/Onboarding";
 import { useWall } from "@/lib/store";
 import { loadGoldenPath } from "@/lib/api";
 import { openStream } from "@/lib/stream";
 import { alertPing } from "@/lib/sound";
 import { loadWatchlist, loadWatching } from "@/lib/watchlist";
 import { setPortfolio } from "@/lib/portfolio";
+import { hasOnboarded, markOnboarded } from "@/lib/onboarding";
 import { ROTATION_INTERVAL_MS } from "@/lib/rotation";
 import { SOURCES, INITIAL_LIVE } from "@/data/sources";
 
@@ -39,17 +41,28 @@ export default function Home() {
   const watching = useWall((s) => s.watching);
   const setTranscriptIndex = useWall((s) => s.setTranscriptIndex);
   const setRevealedImpacts = useWall((s) => s.setRevealedImpacts);
+  const onboardingOpen = useWall((s) => s.onboardingOpen);
+  const setOnboardingOpen = useWall((s) => s.setOnboardingOpen);
+  const setWatchlistOnly = useWall((s) => s.setWatchlistOnly);
 
   // Seed the wall once.
   useEffect(() => {
     init(SOURCES, INITIAL_LIVE);
   }, [init]);
 
-  // Load the persisted portfolio (owned + watching).
+  // Load the persisted portfolio (owned + watching). A first-time visitor has none, so
+  // ask before anything else — the whole app reads differently once it knows your names.
+  // Someone who already set holdings (before onboarding existed) is already past this:
+  // mark them done rather than interrupt a working setup.
   useEffect(() => {
-    setWatchlist(loadWatchlist());
-    setWatching(loadWatching());
-  }, [setWatchlist, setWatching]);
+    const owned = loadWatchlist();
+    const watched = loadWatching();
+    setWatchlist(owned);
+    setWatching(watched);
+    if (hasOnboarded()) return;
+    if (owned.length === 0 && watched.length === 0) setOnboardingOpen(true);
+    else markOnboarded();
+  }, [setWatchlist, setWatching, setOnboardingOpen]);
 
   // Phase 1: keep the backend portfolio in sync with both tiers, so live alerts get
   // tagged owned/watching (direct + related) and the reading layer pays them extra
@@ -140,6 +153,22 @@ export default function Home() {
     };
   }, []);
 
+  // Finishing onboarding drops you straight into your own signals, already filtered to
+  // your book — the first thing you see after naming your stocks is news about them.
+  const finishOnboarding = useCallback(() => {
+    markOnboarded();
+    setOnboardingOpen(false);
+    if (watchlist.length > 0 || watching.length > 0) {
+      setRightMode("live");
+      setWatchlistOnly(true);
+    }
+  }, [watchlist, watching, setOnboardingOpen, setWatchlistOnly]);
+
+  const skipOnboarding = useCallback(() => {
+    markOnboarded();
+    setOnboardingOpen(false);
+  }, [setOnboardingOpen]);
+
   function startDrag(e: React.MouseEvent) {
     dragging.current = true;
     document.body.style.userSelect = "none";
@@ -213,6 +242,8 @@ export default function Home() {
           </div>
         </div>
       </div>
+
+      <Onboarding open={onboardingOpen} onDone={finishOnboarding} onSkip={skipOnboarding} />
     </main>
   );
 }

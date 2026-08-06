@@ -14,6 +14,10 @@ export default function Header() {
   const startDemo = useWall((s) => s.startDemo);
   const stopDemo = useWall((s) => s.stopDemo);
   const goldenPath = useWall((s) => s.goldenPath);
+  const watchlist = useWall((s) => s.watchlist);
+  const watching = useWall((s) => s.watching);
+  const setOnboardingOpen = useWall((s) => s.setOnboardingOpen);
+  const holdings = watchlist.length + watching.length;
 
   const [health, setHealth] = useState<Health | null>(null);
   const [checked, setChecked] = useState(false);
@@ -87,6 +91,21 @@ export default function Header() {
           <span className={`h-1.5 w-1.5 rounded-full ${statusColor}`} />
           {statusLabel}
         </span>
+        <button
+          onClick={() => setOnboardingOpen(true)}
+          className={`flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+            holdings > 0
+              ? "bg-accent/15 text-accent hover:bg-accent/25"
+              : "bg-panel2 text-muted hover:bg-edge"
+          }`}
+          title={
+            holdings > 0
+              ? "Your portfolio — edit the names we watch for you (stays on this machine)"
+              : "Tell us which stocks are yours — alerts become personal (stays on this machine)"
+          }
+        >
+          📌 {holdings > 0 ? `${holdings} name${holdings === 1 ? "" : "s"}` : "Portfolio"}
+        </button>
         <button
           onClick={() => setPowerOpen(true)}
           className={`flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
