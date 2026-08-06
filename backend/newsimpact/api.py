@@ -758,23 +758,54 @@ def api_catalog() -> dict:
     return schema.api_catalog()
 
 
+@app.get("/universe/search")
+def universe_search(q: str = "", limit: int = 8) -> dict:
+    """Type-ahead for the portfolio picker: "app" → AAPL Apple Inc. Local file lookup,
+    no network, so onboarding works on a fresh machine with the wires still cold."""
+    from . import universe
+
+    try:
+        return {"q": q, "results": universe.search(q, limit)}
+    except FileNotFoundError:  # universe not built yet — degrade to a free-text entry
+        return {"q": q, "results": []}
+
+
+def _holdings_payload(held: dict) -> dict:
+    """Holdings as LISTS plus the exposure counts. The two must not be merged blindly:
+    stats() also keys 'owned'/'watching' (as counts) and would overwrite the lists, so the
+    direct counts are exposed as *_count and the caller can always read back what stuck."""
+    from . import portfolio
+
+    st = portfolio.stats()
+    return {
+        "owned": held["owned"],
+        "watching": held["watching"],
+        "owned_count": st["owned"],
+        "watching_count": st["watching"],
+        "owned_related": st["owned_related"],
+        "watching_related": st["watching_related"],
+        "related": st["related"],
+        "exposure_total": st["exposure_total"],
+    }
+
+
 @app.get("/portfolio")
 def portfolio_get() -> dict:
     """Holdings in two tiers (owned / watching), local & private, + exposure counts."""
     from . import portfolio
 
-    return {**portfolio.get(), **portfolio.stats()}
+    return _holdings_payload(portfolio.get())
 
 
 @app.post("/portfolio")
 def portfolio_set(req: PortfolioRequest) -> dict:
     """Replace holdings (owned + watching). Validated against the universe; stays on
-    this machine. Accepts the legacy {tickers:[...]} form (mapped to owned)."""
+    this machine. Accepts the legacy {tickers:[...]} form (mapped to owned). The response
+    is what was ACCEPTED — unknown symbols are dropped, so the caller can reconcile."""
     from . import portfolio
 
     owned = req.owned if req.owned is not None else req.tickers
-    accepted = portfolio.set_portfolio(owned=owned, watching=req.watching)
-    return {**accepted, **portfolio.stats()}
+    return _holdings_payload(portfolio.set_portfolio(owned=owned, watching=req.watching))
 
 
 @app.get("/portfolio/exposure")

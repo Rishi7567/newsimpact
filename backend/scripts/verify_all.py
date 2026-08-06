@@ -50,11 +50,18 @@ def main() -> None:
     check("imports", imports)
 
     def universe():
-        from newsimpact.universe import load_universe, by_ticker, tickers
+        from newsimpact.universe import load_universe, by_ticker, search, tickers
         u = load_universe(); assert len(u) > 400
         assert "NVDA" in by_ticker() and "XLE" in by_ticker()
-        return f"{len(u)} entities"
-    check("universe", universe)
+        # type-ahead for the portfolio picker: ticker beats name, prefix beats substring
+        assert search("NVDA")[0]["ticker"] == "NVDA"
+        assert search("apple")[0]["ticker"] == "AAPL"
+        assert [r["ticker"] for r in search("AAPL", 1)] == ["AAPL"]
+        assert search("")[0:] == [] and len(search("a", 5)) <= 5
+        assert all(set(("ticker", "name", "sector", "kind")) <= set(r) for r in search("bank"))
+        assert search("zzzznotarealcompany") == []
+        return f"{len(u)} entities, type-ahead OK"
+    check("universe (+ type-ahead search)", universe)
 
     def linker():
         from newsimpact.linker import link
@@ -145,6 +152,13 @@ def main() -> None:
         # legacy single-list migration still classifies as owned
         assert portfolio.classify(related[0]["ticker"]) in (
             "owned-related", "watching-related")
+        # the API payload must return holdings as LISTS: stats() also keys owned/watching
+        # (as counts) and used to overwrite them, so the UI could never read back what stuck.
+        from newsimpact.api import _holdings_payload
+        pay = _holdings_payload(portfolio.get())
+        assert pay["owned"] == ["AAPL", "NVDA"] and pay["watching"] == ["TSLA"]
+        assert pay["owned_count"] == 2 and pay["watching_count"] == 1
+        assert pay["related"] == len(related) and pay["exposure_total"] == len(detail)
         _os.remove(tmp)
         backend = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
         portfolio._reset_for_tests(_os.path.join(backend, "data", "portfolio.json"))
