@@ -82,6 +82,12 @@ SIGNAL_SCHEMA: dict = {
         "sections": {
             "identity": "{ticker, name:sourced, sector:sourced}",
             "market": "sourced quote {price, previous_close, change_pct, currency, market_cap, ...}",
+            "fundamentals": "sourced {market_cap, trailing_pe, price_to_sales, profit_margin, "
+                            "revenue, revenue_growth, free_cash_flow, total_cash, total_debt, "
+                            "debt_to_equity, beta, ...} via yfinance",
+            "red_flags": "sourced [{key, severity, label, detail}] — transparent, rule-based, "
+                         "each fires only on present data (unprofitable / cash-burn / high-leverage "
+                         "/ stretched-valuation / revenue-declining); evidence, NOT a prediction",
             "filings": "sourced [{form, filed, accession, primary_doc, url}] from SEC EDGAR (US-only)",
         },
         "pending_sections": "string[] — layers later phases will fill",

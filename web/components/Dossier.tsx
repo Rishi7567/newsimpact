@@ -1,0 +1,344 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { searchUniverse, type UniverseHit } from "@/lib/universe";
+import {
+  getDossier,
+  getDossierStatus,
+  setDossierEnabled,
+  type Dossier as DossierData,
+  type RedFlag,
+  type Sourced,
+} from "@/lib/dossier";
+
+// The Company Dossier (Phase 1 shell): search a stock, get a source-backed research file —
+// price, red flags, fundamentals, filings — every fact carrying where it came from and when it
+// was true. A preview feature, off by default; enable it here. Later phases fill the calendar,
+// connections, sentiment, and outlook.
+
+const num = (v: number | null | undefined, d = 1, suffix = ""): string =>
+  v === null || v === undefined ? "—" : `${v.toFixed(d)}${suffix}`;
+
+const pct = (v: number | null | undefined): string =>
+  v === null || v === undefined ? "—" : `${(v * 100).toFixed(1)}%`;
+
+function money(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "—";
+  const sign = v < 0 ? "-" : "";
+  const a = Math.abs(v);
+  if (a >= 1e12) return `${sign}$${(a / 1e12).toFixed(2)}T`;
+  if (a >= 1e9) return `${sign}$${(a / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `${sign}$${(a / 1e6).toFixed(1)}M`;
+  return `${sign}$${a.toLocaleString()}`;
+}
+
+function Prov({ field }: { field: Pick<Sourced, "source" | "as_of" | "url"> }) {
+  const when = field.as_of ? field.as_of.slice(0, 10) : null;
+  return (
+    <span className="text-[10px] text-muted">
+      {field.url ? (
+        <a href={field.url} target="_blank" rel="noreferrer" className="underline hover:text-ink">
+          {field.source}
+        </a>
+      ) : (
+        field.source
+      )}
+      {when ? ` · as of ${when}` : ""}
+    </span>
+  );
+}
+
+function Section({
+  title,
+  field,
+  children,
+}: {
+  title: string;
+  field?: Pick<Sourced, "source" | "as_of" | "url" | "value" | "note">;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-lg border border-edge bg-panel2/40 p-3">
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <span className="text-[10px] font-bold uppercase tracking-widest text-accent">{title}</span>
+        {field ? <Prov field={field} /> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+const FUND_ROWS: [string, string, (v: number | null) => string][] = [
+  ["market_cap", "Market cap", (v) => money(v)],
+  ["trailing_pe", "P/E (ttm)", (v) => num(v, 1)],
+  ["price_to_sales", "P/S", (v) => num(v, 1, "×")],
+  ["profit_margin", "Net margin", (v) => pct(v)],
+  ["revenue", "Revenue (ttm)", (v) => money(v)],
+  ["revenue_growth", "Rev growth", (v) => pct(v)],
+  ["free_cash_flow", "Free cash flow", (v) => money(v)],
+  ["total_cash", "Cash", (v) => money(v)],
+  ["total_debt", "Debt", (v) => money(v)],
+  ["beta", "Beta", (v) => num(v, 2)],
+];
+
+function RedFlags({ field }: { field: Sourced<RedFlag[]> }) {
+  if (field.value === null) {
+    return <p className="text-[12px] text-muted">{field.note ?? "No fundamentals to evaluate."}</p>;
+  }
+  if (field.value.length === 0) {
+    return <p className="text-[12px] text-up">No red flags tripped on the current data.</p>;
+  }
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {field.value.map((f) => (
+        <li key={f.key} className="flex items-baseline gap-2">
+          <span
+            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+              f.severity === "high" ? "bg-down/15 text-down" : "bg-warn/15 text-warn"
+            }`}
+          >
+            {f.severity}
+          </span>
+          <span className="text-[12px] text-ink">
+            <span className="font-semibold">{f.label}</span>
+            <span className="text-muted"> — {f.detail}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Body({ d }: { d: DossierData }) {
+  const s = d.sections;
+  const name = s.identity.name.value ?? d.ticker;
+  const sector = s.identity.sector.value;
+  const mkt = s.market.value;
+  const price = typeof mkt?.price === "number" ? mkt.price : null;
+  const change = typeof mkt?.change_pct === "number" ? mkt.change_pct : null;
+  const changeColor = change === null ? "text-muted" : change >= 0 ? "text-up" : "text-down";
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* identity + price header */}
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-lg font-bold text-ink">{d.ticker}</span>
+            <span className="text-[13px] text-muted">{name}</span>
+          </div>
+          {sector ? <span className="text-[11px] text-muted">{sector}</span> : null}
+        </div>
+        <div className="text-right">
+          <div className="text-lg font-bold text-ink">{price === null ? "—" : `$${price}`}</div>
+          <div className={`text-[12px] font-semibold ${changeColor}`}>
+            {change === null ? "no quote" : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change)}%`}
+          </div>
+        </div>
+      </div>
+
+      <Section title="Red flags" field={s.red_flags}>
+        <RedFlags field={s.red_flags} />
+      </Section>
+
+      <Section title="Fundamentals" field={s.fundamentals}>
+        {s.fundamentals.value === null ? (
+          <p className="text-[12px] text-muted">
+            {s.fundamentals.note ?? "Fundamentals unavailable."}
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
+            {FUND_ROWS.map(([key, label, fmt]) => (
+              <div key={key} className="flex items-baseline justify-between gap-2">
+                <span className="text-[11px] text-muted">{label}</span>
+                <span className="font-mono text-[12px] text-ink">
+                  {fmt((s.fundamentals.value?.[key] ?? null) as number | null)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Recent filings" field={s.filings}>
+        {s.filings.value === null ? (
+          <p className="text-[12px] text-muted">{s.filings.note ?? "No filings."}</p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {s.filings.value.slice(0, 6).map((f) => (
+              <li key={f.accession} className="flex items-baseline gap-2 text-[12px]">
+                <span className="w-14 shrink-0 font-mono font-semibold text-accent">{f.form}</span>
+                <span className="text-muted">{f.filed}</span>
+                <a
+                  href={f.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-auto text-[11px] text-muted underline hover:text-ink"
+                >
+                  open ↗
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      {d.pending_sections.length > 0 ? (
+        <p className="text-[11px] text-muted">
+          Coming to this dossier: {d.pending_sections.join(" · ")}.
+        </p>
+      ) : null}
+
+      <p className="text-[10px] leading-snug text-muted">
+        Educational research, not investment advice. Every figure links to its source; missing data
+        is shown as blank, never guessed.
+      </p>
+    </div>
+  );
+}
+
+export default function Dossier({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [enabled, setEnabled] = useState<boolean | null>(null); // null = still checking
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<UniverseHit[]>([]);
+  const [ticker, setTicker] = useState<string | null>(null);
+  const [data, setData] = useState<DossierData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  // check the flag whenever the modal opens
+  useEffect(() => {
+    if (!open) return;
+    getDossierStatus().then((st) => setEnabled(st ? st.enabled : false));
+  }, [open]);
+
+  // type-ahead search
+  useEffect(() => {
+    const term = q.trim();
+    if (!term || !enabled) {
+      setHits([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    const id = setTimeout(async () => {
+      const res = await searchUniverse(term, 8, ctrl.signal);
+      if (!ctrl.signal.aborted) setHits(res ?? []);
+    }, 120);
+    return () => {
+      clearTimeout(id);
+      ctrl.abort();
+    };
+  }, [q, enabled]);
+
+  // Escape closes the whole modal
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  async function pick(tk: string) {
+    setTicker(tk);
+    setQ("");
+    setHits([]);
+    setData(null);
+    setLoading(true);
+    const { dossier, disabled } = await getDossier(tk);
+    if (disabled) setEnabled(false);
+    setData(dossier);
+    setLoading(false);
+  }
+
+  async function enable() {
+    const st = await setDossierEnabled(true);
+    setEnabled(st ? st.enabled : false);
+  }
+
+  if (!open) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Company Dossier"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-bg/90 p-4 backdrop-blur-sm"
+    >
+      <div className="my-8 flex w-full max-w-2xl flex-col gap-3 rounded-xl border border-edge bg-panel p-5 shadow-card">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-ink">
+            Company Dossier <span className="text-[10px] font-normal text-muted">preview</span>
+          </h2>
+          <button onClick={onClose} className="text-[11px] text-muted hover:text-ink">
+            Close
+          </button>
+        </div>
+
+        {enabled === false ? (
+          <div className="rounded-lg border border-dashed border-edge bg-panel2/40 p-4">
+            <p className="text-[13px] text-ink">A source-backed research file for any stock.</p>
+            <p className="mt-1 text-[12px] text-muted">
+              Price, red flags, fundamentals, and filings — every fact cited, nothing guessed. This
+              is an early preview; turn it on to try it. Stays on this machine.
+            </p>
+            <button
+              onClick={enable}
+              className="mt-3 rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-accentInk hover:bg-accent/85"
+            >
+              Enable preview
+            </button>
+          </div>
+        ) : enabled === null ? (
+          <p className="py-6 text-center text-[12px] text-muted">Checking…</p>
+        ) : (
+          <>
+            <div ref={boxRef} className="relative">
+              <input
+                value={q}
+                autoFocus
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search a company or symbol to open its dossier…"
+                aria-label="Search a company or symbol"
+                className="w-full rounded-md border border-edge bg-bg px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
+              />
+              {hits.length > 0 ? (
+                <ul className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-edge bg-panel shadow-card">
+                  {hits.map((h) => (
+                    <li key={h.ticker}>
+                      <button
+                        onClick={() => pick(h.ticker)}
+                        className="flex w-full items-baseline gap-2 px-2.5 py-1.5 text-left hover:bg-panel2"
+                      >
+                        <span className="font-mono text-[12px] font-bold text-accent">{h.ticker}</span>
+                        <span className="min-w-0 flex-1 truncate text-[12px] text-ink">{h.name}</span>
+                        <span className="shrink-0 text-[10px] text-muted">{h.sector ?? ""}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+
+            {loading ? (
+              <p className="py-6 text-center text-[12px] text-muted">
+                Building {ticker}&apos;s dossier…
+              </p>
+            ) : data ? (
+              <Body d={data} />
+            ) : ticker ? (
+              <p className="py-6 text-center text-[12px] text-muted">
+                Couldn&apos;t build {ticker}&apos;s dossier — the backend may be offline.
+              </p>
+            ) : (
+              <p className="py-6 text-center text-[12px] text-muted">
+                Search a stock above to open its research file.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,95 @@
+const BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
+
+/** The provenance envelope every dossier fact uses: a value plus where it came from and when
+ *  it was true. `value: null` (with a note) means honestly missing — never a fabricated fill. */
+export interface Sourced<T = unknown> {
+  value: T | null;
+  source: string;
+  url?: string | null;
+  as_of?: string | null;
+  note?: string | null;
+}
+
+export interface RedFlag {
+  key: string;
+  severity: "high" | "medium" | string;
+  label: string;
+  detail: string;
+}
+
+export interface Filing {
+  form: string;
+  filed: string;
+  accession: string;
+  primary_doc: string;
+  url: string;
+}
+
+export interface Dossier {
+  schema_version: string;
+  ticker: string;
+  built_at: number;
+  as_of: string;
+  sections: {
+    identity: { ticker: string; name: Sourced<string>; sector: Sourced<string> };
+    market: Sourced<Record<string, number | string | null>>;
+    fundamentals: Sourced<Record<string, number | null>>;
+    red_flags: Sourced<RedFlag[]>;
+    filings: Sourced<Filing[]>;
+  };
+  pending_sections: string[];
+}
+
+export interface DossierStatus {
+  enabled: boolean;
+  schema_version: string;
+  cached: number;
+  edgar: boolean;
+}
+
+/** Current feature-flag status (the dossier is a preview, off by default). */
+export async function getDossierStatus(): Promise<DossierStatus | null> {
+  if (!BASE) return null;
+  try {
+    const res = await fetch(`${BASE}/settings/dossier`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return (await res.json()) as DossierStatus;
+  } catch {
+    return null;
+  }
+}
+
+/** Turn the preview feature on/off (local + machine-scoped, like Power Mode). */
+export async function setDossierEnabled(enabled: boolean): Promise<DossierStatus | null> {
+  if (!BASE) return null;
+  try {
+    const res = await fetch(`${BASE}/settings/dossier`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return (await res.json()) as DossierStatus;
+  } catch {
+    return null;
+  }
+}
+
+/** Fetch a ticker's dossier. `disabled` distinguishes "feature off" (404) from a real error,
+ *  so the UI can prompt to enable rather than show a failure. */
+export async function getDossier(
+  ticker: string,
+  force = false,
+): Promise<{ dossier: Dossier | null; disabled: boolean }> {
+  if (!BASE) return { dossier: null, disabled: false };
+  const tk = ticker.trim().toUpperCase();
+  try {
+    const path = force ? `${BASE}/dossier/${tk}/refresh` : `${BASE}/dossier/${tk}`;
+    const res = await fetch(path, { method: force ? "POST" : "GET", cache: "no-store" });
+    if (res.status === 404) return { dossier: null, disabled: true };
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return { dossier: (await res.json()) as Dossier, disabled: false };
+  } catch {
+    return { dossier: null, disabled: false };
+  }
+}

@@ -7,6 +7,7 @@ import { POWELL_SOURCE_ID } from "@/data/sources";
 import AiKeyModal from "./AiKeyModal";
 import PowerModeModal from "./PowerModeModal";
 import Sparkle from "./Sparkle";
+import Dossier from "./Dossier";
 import { getLlmSettings, type LlmSettings } from "@/lib/settings";
 
 export default function Header() {
@@ -30,6 +31,7 @@ export default function Header() {
   const aiWorking = ai?.working === true; // a REAL, verified key
   const aiFailing = ai?.enabled === true && ai?.working === false; // key set but didn't work
   const [powerOpen, setPowerOpen] = useState(false);
+  const [dossierOpen, setDossierOpen] = useState(false);
   const powerOn = (health?.components?.mode as { is_power?: boolean } | undefined)?.is_power === true;
   useEffect(() => {
     let stop = false;
@@ -116,6 +118,13 @@ export default function Header() {
           ⚡ {powerOn ? "Power" : "Standard"}
         </button>
         <button
+          onClick={() => setDossierOpen(true)}
+          className="flex items-center gap-1 rounded-md bg-panel2 px-2.5 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:bg-edge hover:text-ink"
+          title="Company Dossier — a source-backed research file for any stock (preview)"
+        >
+          🔎 Dossier
+        </button>
+        <button
           onClick={() => setAiOpen(true)}
           className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
             aiWorking
@@ -153,6 +162,7 @@ export default function Header() {
       </div>
       <AiKeyModal open={aiOpen} onClose={() => setAiOpen(false)} />
       <PowerModeModal open={powerOpen} onClose={() => setPowerOpen(false)} />
+      <Dossier open={dossierOpen} onClose={() => setDossierOpen(false)} />
     </header>
   );
 }

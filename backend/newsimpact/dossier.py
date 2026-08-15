@@ -17,7 +17,7 @@ import os
 import threading
 import time
 
-from . import edgar, marketdata, provenance as prov, universe
+from . import edgar, fundamentals, marketdata, provenance as prov, universe
 
 _DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 _FLAG_PATH = os.path.join(_DATA, "dossier.json")
@@ -25,7 +25,7 @@ _CACHE_DIR = os.path.join(_DATA, "dossier_cache")
 
 _TTL = 3600            # rebuild an hour-old dossier on access (per-layer TTLs live in the layers)
 _MAX_CACHED = 200      # retention: keep at most this many dossier files (LRU by mtime)
-_SCHEMA_VERSION = "0.1"
+_SCHEMA_VERSION = "0.2"
 
 _lock = threading.Lock()
 _enabled = False
@@ -108,6 +108,10 @@ def _evict() -> None:
 
 
 def _is_fresh(dossier: dict) -> bool:
+    # a cache written under an older dossier shape is never "fresh" — rebuild so the schema
+    # can evolve without serving stale-shaped files
+    if dossier.get("schema_version") != _SCHEMA_VERSION:
+        return False
     built = dossier.get("built_at", 0)
     return isinstance(built, (int, float)) and (time.time() - built) < _TTL
 
@@ -140,6 +144,9 @@ def build(ticker: str) -> dict:
             note=f"{len(filings_list)} most-recent filings",
         )
 
+    fundamentals_sec = fundamentals.snapshot(tk) if tk else prov.missing("yfinance", "no ticker given")
+    red_flags_sec = fundamentals.red_flags(tk) if tk else prov.missing("computed", "no ticker given")
+
     return {
         "schema_version": _SCHEMA_VERSION,
         "ticker": tk,
@@ -148,10 +155,12 @@ def build(ticker: str) -> dict:
         "sections": {
             "identity": identity,
             "market": market,
+            "fundamentals": fundamentals_sec,
+            "red_flags": red_flags_sec,
             "filings": filings,
         },
         # placeholders the later phases fill — declared now so the shape is stable:
-        "pending_sections": ["catalysts", "red_flags", "connections", "sentiment", "outlook"],
+        "pending_sections": ["catalysts", "connections", "sentiment", "outlook"],
     }
 
 

@@ -45,6 +45,7 @@ def main() -> None:
         import newsimpact.dossier  # noqa
         import newsimpact.edgar  # noqa
         import newsimpact.entities  # noqa
+        import newsimpact.fundamentals  # noqa
         import newsimpact.marketdata  # noqa
         import newsimpact.provenance  # noqa
         import newsimpact.event_study  # noqa
@@ -642,6 +643,7 @@ def main() -> None:
     def dossier_foundations():
         import os
         import tempfile
+        import time
 
         from newsimpact import dossier, marketdata, provenance as prov
         # provenance envelope: a real value carries source + as_of; missing() is an honest null
@@ -669,14 +671,37 @@ def main() -> None:
         d = dossier.build("AAPL")
         assert d["ticker"] == "AAPL" and "as_of" in d and "sections" in d
         assert "value" in d["sections"]["identity"]["name"]        # identity.name is an envelope
-        for key in ("market", "filings"):
+        for key in ("market", "fundamentals", "red_flags", "filings"):
             assert set(("value", "source", "as_of")) <= set(d["sections"][key]), key
         # a nonsense symbol must not invent identity — value stays None, not fabricated
         d2 = dossier.build("ZZZZNOTREAL")
         assert d2["sections"]["identity"]["name"]["value"] is None
+        # cache invalidation: a file written under an OLDER dossier shape is never 'fresh'
+        assert dossier._is_fresh({"schema_version": dossier._SCHEMA_VERSION,
+                                  "built_at": time.time()}) is True
+        assert dossier._is_fresh({"schema_version": "0.0-old",
+                                  "built_at": time.time()}) is False
         dossier.set_enabled(False)  # leave the (temp) flag off; real data/dossier.json untouched
         return f"provenance+leak-guard OK; flag default off; sections={list(d['sections'])}"
     check("dossier foundations (Phase 0)", dossier_foundations)
+
+    def dossier_redflags():
+        # Red-flag RULES are a pure function — unit-test the logic with explicit inputs (this is
+        # testing code paths, not fabricating a company): each rule fires only on present data.
+        from newsimpact.fundamentals import _evaluate_flags
+        tripped = _evaluate_flags({"profit_margin": -0.08, "free_cash_flow": -2.5e9,
+                                   "debt_to_equity": 260.0, "price_to_sales": 31.0,
+                                   "revenue_growth": -0.12})
+        keys = {f["key"] for f in tripped}
+        assert keys == {"unprofitable", "cash_burn", "high_leverage", "rich_valuation",
+                        "revenue_declining"}, keys
+        # a healthy read trips nothing; absent fields never fire (no fabricated flags)
+        assert _evaluate_flags({"profit_margin": 0.25, "free_cash_flow": 9e10}) == []
+        assert _evaluate_flags({}) == [] and _evaluate_flags(None) == []
+        # borderline: exactly at the threshold must NOT trip (strict >)
+        assert _evaluate_flags({"price_to_sales": 20.0, "debt_to_equity": 200.0}) == []
+        return f"5 rules fire on evidence, {len(tripped)} tripped; clean/absent -> none"
+    check("dossier red flags (Phase 1, rule logic)", dossier_redflags)
 
     def stance():
         from newsimpact.stance import classify_binary
