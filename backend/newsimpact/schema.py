@@ -111,7 +111,13 @@ SIGNAL_SCHEMA: dict = {
                            "indirect news (a supplier, a peer) reaches the dossier. Exact symbols only",
             "filings": "sourced [{form, filed, accession, primary_doc, url}] from SEC EDGAR (US-only)",
         },
-        "pending_sections": "string[] — layers later phases will fill",
+        "outlook": "sourced {lean:'bullish'|'bearish'|'neutral'|'abstain', confidence:'low'|"
+                   "'medium'|'high'|'n/a', summary, scenarios:{bull:[],bear:[]}, sensitivity:{signal, "
+                   "flips_if_removed, note}, invalidation, attribution:[{signal, direction, source, "
+                   "weight_pct}], methodology, event_window, n_signals} — an evidence SYNTHESIS of "
+                   "the sections above, abstains when thin/conflicting; NOT a price target or profit "
+                   "probability",
+        "pending_sections": "string[] — empty once all layers are built",
     },
 }
 

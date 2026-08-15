@@ -12,6 +12,7 @@ import {
   type KnowledgeGraph,
   type MarketStructure,
   type NewsSentiment,
+  type Outlook as OutlookData,
   type RedFlag,
   type Sourced,
 } from "@/lib/dossier";
@@ -333,6 +334,93 @@ function RedFlags({ field }: { field: Sourced<RedFlag[]> }) {
   );
 }
 
+const LEAN_STYLE: Record<string, { color: string; label: string }> = {
+  bullish: { color: "text-up", label: "Bullish lean" },
+  bearish: { color: "text-down", label: "Bearish lean" },
+  neutral: { color: "text-muted", label: "Neutral" },
+  abstain: { color: "text-muted", label: "No call — insufficient signal" },
+};
+
+function OutlookView({ field }: { field: Sourced<OutlookData> }) {
+  const [why, setWhy] = useState(false);
+  const o = field.value;
+  if (o === null) {
+    return <p className="text-[12px] text-muted">{field.note ?? "No outlook."}</p>;
+  }
+  const style = LEAN_STYLE[o.lean] ?? { color: "text-muted", label: o.lean };
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-baseline gap-2">
+        <span className={`text-[15px] font-bold ${style.color}`}>{style.label}</span>
+        {o.confidence !== "n/a" ? (
+          <span className="text-[11px] text-muted">{o.confidence} confidence</span>
+        ) : null}
+      </div>
+      <p className="text-[12px] leading-snug text-ink">{o.summary}</p>
+
+      {o.lean !== "abstain" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded border border-up/25 bg-up/5 p-2">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-up">Bull case</span>
+            <ul className="mt-0.5 list-disc pl-4 text-[11px] text-muted">
+              {o.scenarios.bull.map((b, i) => (
+                <li key={i}>{b}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="rounded border border-down/25 bg-down/5 p-2">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-down">Bear case</span>
+            <ul className="mt-0.5 list-disc pl-4 text-[11px] text-muted">
+              {o.scenarios.bear.map((b, i) => (
+                <li key={i}>{b}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+
+      {o.sensitivity ? <p className="text-[11px] text-muted">⚖ {o.sensitivity.note}</p> : null}
+      {o.invalidation ? (
+        <p className="text-[11px] text-muted">
+          <span className="font-semibold text-ink">What would change our mind:</span>{" "}
+          {o.invalidation}
+        </p>
+      ) : null}
+
+      {o.attribution.length > 0 ? (
+        <div>
+          <button
+            onClick={() => setWhy((v) => !v)}
+            className="text-[11px] font-semibold text-accent hover:underline"
+          >
+            {why ? "Hide" : "Why?"} — how this read is built
+          </button>
+          {why ? (
+            <div className="mt-1.5 flex flex-col gap-1">
+              {o.attribution.map((a, i) => (
+                <div key={i} className="flex items-center gap-2 text-[11px]">
+                  <span className={a.direction >= 0 ? "text-up" : "text-down"}>
+                    {a.direction >= 0 ? "▲" : "▼"}
+                  </span>
+                  <span className="w-28 shrink-0 truncate text-ink">{a.signal}</span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded bg-panel2">
+                    <div
+                      className={a.direction >= 0 ? "h-full bg-up" : "h-full bg-down"}
+                      style={{ width: `${a.weight_pct}%` }}
+                    />
+                  </div>
+                  <span className="w-8 shrink-0 text-right text-muted">{a.weight_pct}%</span>
+                </div>
+              ))}
+              <p className="mt-1 text-[10px] leading-snug text-muted">{o.methodology}</p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Body({ d }: { d: DossierData }) {
   const s = d.sections;
   const name = s.identity.name.value ?? d.ticker;
@@ -373,6 +461,10 @@ function Body({ d }: { d: DossierData }) {
           </div>
         </div>
       </div>
+
+      <Section title="Outlook" field={s.outlook}>
+        <OutlookView field={s.outlook} />
+      </Section>
 
       <Section title="Catalyst calendar" field={s.catalysts}>
         <Catalysts field={s.catalysts} />

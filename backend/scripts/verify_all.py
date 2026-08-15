@@ -46,9 +46,11 @@ def main() -> None:
         import newsimpact.dossier  # noqa
         import newsimpact.edgar  # noqa
         import newsimpact.entities  # noqa
+        import newsimpact.explain  # noqa
         import newsimpact.fundamentals  # noqa
         import newsimpact.marketdata  # noqa
         import newsimpact.news_sentiment  # noqa
+        import newsimpact.outlook  # noqa
         import newsimpact.provenance  # noqa
         import newsimpact.event_study  # noqa
         import newsimpact.golden  # noqa
@@ -676,8 +678,9 @@ def main() -> None:
         assert d["ticker"] == "AAPL" and "as_of" in d and "sections" in d
         assert "value" in d["sections"]["identity"]["name"]        # identity.name is an envelope
         for key in ("market", "catalysts", "connections", "fundamentals", "market_structure",
-                    "sentiment", "red_flags", "filings"):
+                    "sentiment", "red_flags", "filings", "outlook"):
             assert set(("value", "source", "as_of")) <= set(d["sections"][key]), key
+        assert d["pending_sections"] == []  # every layer is built now
         # a nonsense symbol must not invent identity — value stays None, not fabricated
         d2 = dossier.build("ZZZZNOTREAL")
         assert d2["sections"]["identity"]["name"]["value"] is None
@@ -754,6 +757,43 @@ def main() -> None:
         assert cat._risk_window([exdiv_near], today)["active"] is False
         return f"index math (Fri {tf}/{lf}), lock-up parse (180/90/none), risk-window gate OK"
     check("catalyst calendar (Phase 2, date + lock-up logic)", catalyst_calendar)
+
+    def outlook_check():
+        from newsimpact import outlook
+
+        def sec(v):
+            return {"value": v}
+
+        # thin evidence -> honest abstain, never a fabricated lean
+        thin = outlook.assess({"red_flags": sec([]), "sentiment": sec(None),
+                               "fundamentals": sec({}), "catalysts": sec({})})
+        assert thin["lean"] == "abstain" and thin["confidence"] == "n/a" and thin["n_signals"] == 0
+
+        # clearly bearish: two high red flags + negative tone all point down
+        bear = outlook.assess({
+            "red_flags": sec([{"label": "Unprofitable", "severity": "high", "detail": "margin -8%"},
+                              {"label": "Burning cash", "severity": "high", "detail": "FCF -$2B"}]),
+            "sentiment": sec({"label": "negative", "confidence": 0.7, "n": 10}),
+            "fundamentals": sec({"profit_margin": -0.08}), "catalysts": sec({"risk_window": {"active": False}})})
+        assert bear["lean"] == "bearish" and bear["confidence"] in ("low", "medium", "high")
+        assert bear["sensitivity"] and bear["invalidation"]
+        # attribution normalizes to ~100% and is inspectable
+        tot = sum(r["weight_pct"] for r in bear["attribution"])
+        assert 95 <= tot <= 105, tot
+        assert all(set(("signal", "direction", "source", "weight_pct")) <= set(r)
+                   for r in bear["attribution"])
+
+        # conflicting evidence (one medium flag down vs strong positive tone) -> neutral, not a guess
+        mixed = outlook.assess({
+            "red_flags": sec([{"label": "High leverage", "severity": "medium", "detail": "D/E 260%"}]),
+            "sentiment": sec({"label": "positive", "confidence": 0.8, "n": 10}),
+            "fundamentals": sec({}), "catalysts": sec({})})
+        assert mixed["lean"] == "neutral"
+        # honesty: it never emits a probability/price target field
+        assert "probability" not in bear and "price_target" not in bear
+        return (f"abstain on thin, {bear['lean']}/{bear['confidence']} on aligned evidence, "
+                f"neutral on conflict; attribution sums {tot}%")
+    check("outlook (Phase 6, synthesis + abstain + attribution)", outlook_check)
 
     def news_sentiment_check():
         from newsimpact import news_sentiment as ns, sentiment

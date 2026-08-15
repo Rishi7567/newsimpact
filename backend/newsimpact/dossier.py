@@ -18,7 +18,7 @@ import threading
 import time
 
 from . import (catalyst, edgar, fundamentals, knowledge_graph, market_structure,
-               marketdata, news_sentiment, provenance as prov, universe)
+               marketdata, news_sentiment, outlook as outlook_engine, provenance as prov, universe)
 
 _DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 _FLAG_PATH = os.path.join(_DATA, "dossier.json")
@@ -26,7 +26,7 @@ _CACHE_DIR = os.path.join(_DATA, "dossier_cache")
 
 _TTL = 3600            # rebuild an hour-old dossier on access (per-layer TTLs live in the layers)
 _MAX_CACHED = 200      # retention: keep at most this many dossier files (LRU by mtime)
-_SCHEMA_VERSION = "0.6"
+_SCHEMA_VERSION = "0.7"
 
 _lock = threading.Lock()
 _enabled = False
@@ -172,24 +172,34 @@ def build(ticker: str) -> dict:
     else:
         connections_sec = prov.missing("computed", "no ticker given")
 
+    sections = {
+        "identity": identity,
+        "market": market,
+        "catalysts": catalysts_sec,
+        "connections": connections_sec,
+        "fundamentals": fundamentals_sec,
+        "market_structure": market_structure_sec,
+        "sentiment": sentiment_sec,
+        "red_flags": red_flags_sec,
+        "filings": filings,
+    }
+    # outlook is a synthesis of the sections above — computed LAST, from what we just assembled
+    # (point-in-time: no future data, no re-fetch). Abstains when the evidence is thin/conflicting.
+    if tk:
+        sections["outlook"] = prov.sourced(outlook_engine.assess(sections), "computed (synthesis)",
+                                           as_of=prov.now_iso(),
+                                           note="evidence synthesis — a lean or an honest abstain, "
+                                                "never a price target")
+    else:
+        sections["outlook"] = prov.missing("computed", "no ticker given")
+
     return {
         "schema_version": _SCHEMA_VERSION,
         "ticker": tk,
         "built_at": time.time(),
         "as_of": prov.now_iso(),
-        "sections": {
-            "identity": identity,
-            "market": market,
-            "catalysts": catalysts_sec,
-            "connections": connections_sec,
-            "fundamentals": fundamentals_sec,
-            "market_structure": market_structure_sec,
-            "sentiment": sentiment_sec,
-            "red_flags": red_flags_sec,
-            "filings": filings,
-        },
-        # placeholders the later phases fill — declared now so the shape is stable:
-        "pending_sections": ["outlook"],
+        "sections": sections,
+        "pending_sections": [],
     }
 
 

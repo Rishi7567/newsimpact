@@ -84,6 +84,27 @@ export interface NewsSentiment {
   headlines: SentimentHeadline[];
 }
 
+export interface AttributionRow {
+  signal: string;
+  direction: number;
+  source: string;
+  detail?: string;
+  weight_pct: number;
+}
+
+export interface Outlook {
+  lean: "bullish" | "bearish" | "neutral" | "abstain" | string;
+  confidence: "low" | "medium" | "high" | "n/a" | string;
+  summary: string;
+  scenarios: { bull: string[]; bear: string[] };
+  sensitivity: { signal: string; flips_if_removed: boolean; note: string } | null;
+  invalidation: string | null;
+  attribution: AttributionRow[];
+  methodology: string;
+  event_window: unknown;
+  n_signals: number;
+}
+
 export interface MarketStructure {
   short_interest: {
     short_pct_float: number | null;
@@ -123,6 +144,7 @@ export interface Dossier {
     fundamentals: Sourced<Record<string, number | null>>;
     market_structure: Sourced<MarketStructure>;
     sentiment: Sourced<NewsSentiment>;
+    outlook: Sourced<Outlook>;
     red_flags: Sourced<RedFlag[]>;
     filings: Sourced<Filing[]>;
   };
