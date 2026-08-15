@@ -38,7 +38,7 @@ def analyze(text: str) -> SentimentResult:
     with torch.no_grad():
         logits = model(**inputs).logits
     probs = torch.softmax(logits, dim=-1).squeeze().tolist()
-    scores = {LABELS[i]: round(float(p), 4) for i in range(len(LABELS))}
+    scores = {LABELS[i]: round(float(probs[i]), 4) for i in range(len(LABELS))}
     best = max(scores, key=scores.get)
     signed = scores["positive"] - scores["negative"]
     return SentimentResult(

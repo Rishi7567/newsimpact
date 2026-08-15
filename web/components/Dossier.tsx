@@ -11,6 +11,7 @@ import {
   type Dossier as DossierData,
   type KnowledgeGraph,
   type MarketStructure,
+  type NewsSentiment,
   type RedFlag,
   type Sourced,
 } from "@/lib/dossier";
@@ -192,6 +193,53 @@ function Connections({ field }: { field: Sourced<KnowledgeGraph> }) {
   );
 }
 
+const toneColor = (label: string): string =>
+  label === "positive" ? "text-up" : label === "negative" ? "text-down" : "text-muted";
+const dot = (label: string): string =>
+  label === "positive" ? "bg-up" : label === "negative" ? "bg-down" : "bg-muted";
+
+function Sentiment({ field }: { field: Sourced<NewsSentiment> }) {
+  const s = field.value;
+  if (s === null) {
+    return <p className="text-[12px] text-muted">{field.note ?? "No recent headlines to score."}</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-baseline gap-2">
+        <span className={`text-[13px] font-bold capitalize ${toneColor(s.label)}`}>{s.label}</span>
+        <span className="text-[11px] text-muted">
+          score {s.score >= 0 ? "+" : ""}
+          {s.score.toFixed(2)} · confidence {(s.confidence * 100).toFixed(0)}% · {s.n} headline
+          {s.n === 1 ? "" : "s"}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 text-[10px] text-muted">
+        <span className="text-up">▲ {s.breakdown.positive}</span>
+        <span className="text-down">▼ {s.breakdown.negative}</span>
+        <span>• {s.breakdown.neutral}</span>
+      </div>
+      <ul className="flex flex-col gap-1">
+        {s.headlines.slice(0, 5).map((h, i) => (
+          <li key={`${h.title}-${i}`} className="flex items-baseline gap-1.5 text-[11px]">
+            <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${dot(h.label)}`} />
+            <span className="min-w-0 flex-1">
+              {h.url ? (
+                <a href={h.url} target="_blank" rel="noreferrer" className="text-ink hover:underline">
+                  {h.title}
+                </a>
+              ) : (
+                <span className="text-ink">{h.title}</span>
+              )}
+              <span className="text-muted"> · {h.publisher}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[10px] text-muted">Tone of recent coverage — a signal, not a prediction.</p>
+    </div>
+  );
+}
+
 function MarketStructureView({ field }: { field: Sourced<MarketStructure> }) {
   const ms = field.value;
   if (ms === null) {
@@ -355,6 +403,10 @@ function Body({ d }: { d: DossierData }) {
             ))}
           </div>
         )}
+      </Section>
+
+      <Section title="News sentiment" field={s.sentiment}>
+        <Sentiment field={s.sentiment} />
       </Section>
 
       <Section title="Market structure" field={s.market_structure}>

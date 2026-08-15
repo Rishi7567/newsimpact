@@ -48,6 +48,7 @@ def main() -> None:
         import newsimpact.entities  # noqa
         import newsimpact.fundamentals  # noqa
         import newsimpact.marketdata  # noqa
+        import newsimpact.news_sentiment  # noqa
         import newsimpact.provenance  # noqa
         import newsimpact.event_study  # noqa
         import newsimpact.golden  # noqa
@@ -675,7 +676,7 @@ def main() -> None:
         assert d["ticker"] == "AAPL" and "as_of" in d and "sections" in d
         assert "value" in d["sections"]["identity"]["name"]        # identity.name is an envelope
         for key in ("market", "catalysts", "connections", "fundamentals", "market_structure",
-                    "red_flags", "filings"):
+                    "sentiment", "red_flags", "filings"):
             assert set(("value", "source", "as_of")) <= set(d["sections"][key]), key
         # a nonsense symbol must not invent identity — value stays None, not fabricated
         d2 = dossier.build("ZZZZNOTREAL")
@@ -753,6 +754,31 @@ def main() -> None:
         assert cat._risk_window([exdiv_near], today)["active"] is False
         return f"index math (Fri {tf}/{lf}), lock-up parse (180/90/none), risk-window gate OK"
     check("catalyst calendar (Phase 2, date + lock-up logic)", catalyst_calendar)
+
+    def news_sentiment_check():
+        from newsimpact import news_sentiment as ns, sentiment
+        # FinBERT is usable and directionally correct — guards the probs[i] regression that made
+        # analyze() raise NameError on every call
+        pos = sentiment.analyze("Company beats earnings estimates and raises full-year guidance")
+        neg = sentiment.analyze("Shares plunge after company misses revenue and cuts its forecast")
+        assert pos.label == "positive" and pos.score > 0.2, pos
+        assert neg.label == "negative" and neg.score < -0.2, neg
+        # aggregation (pure): net lean + breakdown
+        agg = ns._aggregate([{"label": "negative", "score": -0.9},
+                             {"label": "negative", "score": -0.8},
+                             {"label": "neutral", "score": 0.02}])
+        assert agg["label"] == "negative" and agg["n"] == 3 and agg["breakdown"]["negative"] == 2
+        # confidence scales with volume: many unanimous headlines beat just a couple
+        many = ns._aggregate([{"label": "positive", "score": 0.8}] * 8)
+        few = ns._aggregate([{"label": "positive", "score": 0.8}] * 2)
+        assert many["confidence"] > few["confidence"], (many["confidence"], few["confidence"])
+        assert many["confidence"] <= 0.9  # capped — never certainty
+        # balanced pos/neg -> mixed; empty -> None (honest)
+        assert ns._aggregate([{"label": "positive", "score": 0.5},
+                             {"label": "negative", "score": -0.5}])["label"] in ("mixed", "neutral")
+        assert ns._aggregate([]) is None
+        return f"FinBERT dir OK (pos {pos.score:+.2f}/neg {neg.score:+.2f}); aggregation+confidence OK"
+    check("news sentiment (Phase 5, FinBERT + aggregation)", news_sentiment_check)
 
     def market_structure_check():
         # rule logic is a pure function — unit-test with explicit inputs (testing code paths, not

@@ -95,6 +95,10 @@ SIGNAL_SCHEMA: dict = {
                                 "net_shares, lean}, anomalies:{volume_ratio, ret_z, last_return_pct, "
                                 "vol_5d, vol_20d, as_of}} — what the market/insiders are doing "
                                 "(short interest is lagged; carries its as-of date)",
+            "sentiment": "sourced {label:'positive'|'negative'|'neutral'|'mixed', score:-1..1, "
+                         "confidence, breakdown:{positive,negative,neutral}, n, headlines:[{title, "
+                         "publisher, url, label, score}]} — FinBERT tone of recent headlines; a "
+                         "SIGNAL with confidence (scales with volume+agreement), never a verdict",
             "red_flags": "sourced [{key, severity, label, detail}] — transparent, rule-based, each "
                          "fires only on present data. Fundamental (unprofitable / cash-burn / "
                          "high-leverage / stretched-valuation / revenue-declining) + market-structure "

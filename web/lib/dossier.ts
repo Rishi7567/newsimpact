@@ -67,6 +67,23 @@ export interface KnowledgeGraph {
   by_relation: Record<string, number>;
 }
 
+export interface SentimentHeadline {
+  title: string;
+  publisher: string;
+  url: string | null;
+  label: "positive" | "negative" | "neutral" | string;
+  score: number;
+}
+
+export interface NewsSentiment {
+  label: "positive" | "negative" | "neutral" | "mixed" | string;
+  score: number;
+  confidence: number;
+  breakdown: { positive: number; negative: number; neutral: number };
+  n: number;
+  headlines: SentimentHeadline[];
+}
+
 export interface MarketStructure {
   short_interest: {
     short_pct_float: number | null;
@@ -105,6 +122,7 @@ export interface Dossier {
     connections: Sourced<KnowledgeGraph>;
     fundamentals: Sourced<Record<string, number | null>>;
     market_structure: Sourced<MarketStructure>;
+    sentiment: Sourced<NewsSentiment>;
     red_flags: Sourced<RedFlag[]>;
     filings: Sourced<Filing[]>;
   };

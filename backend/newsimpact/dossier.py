@@ -18,7 +18,7 @@ import threading
 import time
 
 from . import (catalyst, edgar, fundamentals, knowledge_graph, market_structure,
-               marketdata, provenance as prov, universe)
+               marketdata, news_sentiment, provenance as prov, universe)
 
 _DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 _FLAG_PATH = os.path.join(_DATA, "dossier.json")
@@ -26,7 +26,7 @@ _CACHE_DIR = os.path.join(_DATA, "dossier_cache")
 
 _TTL = 3600            # rebuild an hour-old dossier on access (per-layer TTLs live in the layers)
 _MAX_CACHED = 200      # retention: keep at most this many dossier files (LRU by mtime)
-_SCHEMA_VERSION = "0.5"
+_SCHEMA_VERSION = "0.6"
 
 _lock = threading.Lock()
 _enabled = False
@@ -148,6 +148,7 @@ def build(ticker: str) -> dict:
     fundamentals_sec = fundamentals.snapshot(tk) if tk else prov.missing("yfinance", "no ticker given")
     catalysts_sec = catalyst.calendar(tk) if tk else prov.missing("computed", "no ticker given")
     market_structure_sec = market_structure.signals(tk) if tk else prov.missing("yfinance", "no ticker given")
+    sentiment_sec = news_sentiment.assess(tk) if tk else prov.missing("FinBERT / news", "no ticker given")
 
     # red flags = fundamental flags + market-structure flags, shown in one place
     if tk:
@@ -183,11 +184,12 @@ def build(ticker: str) -> dict:
             "connections": connections_sec,
             "fundamentals": fundamentals_sec,
             "market_structure": market_structure_sec,
+            "sentiment": sentiment_sec,
             "red_flags": red_flags_sec,
             "filings": filings,
         },
         # placeholders the later phases fill — declared now so the shape is stable:
-        "pending_sections": ["sentiment", "outlook"],
+        "pending_sections": ["outlook"],
     }
 
 
