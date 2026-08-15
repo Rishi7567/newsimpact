@@ -90,9 +90,17 @@ SIGNAL_SCHEMA: dict = {
             "fundamentals": "sourced {market_cap, trailing_pe, price_to_sales, profit_margin, "
                             "revenue, revenue_growth, free_cash_flow, total_cash, total_debt, "
                             "debt_to_equity, beta, ...} via yfinance",
-            "red_flags": "sourced [{key, severity, label, detail}] — transparent, rule-based, "
-                         "each fires only on present data (unprofitable / cash-burn / high-leverage "
-                         "/ stretched-valuation / revenue-declining); evidence, NOT a prediction",
+            "market_structure": "sourced {short_interest:{short_pct_float, shares_short, short_ratio, "
+                                "trend, as_of}, insiders:{buy_shares, sell_shares, buys, sells, "
+                                "net_shares, lean}, anomalies:{volume_ratio, ret_z, last_return_pct, "
+                                "vol_5d, vol_20d, as_of}} — what the market/insiders are doing "
+                                "(short interest is lagged; carries its as-of date)",
+            "red_flags": "sourced [{key, severity, label, detail}] — transparent, rule-based, each "
+                         "fires only on present data. Fundamental (unprofitable / cash-burn / "
+                         "high-leverage / stretched-valuation / revenue-declining) + market-structure "
+                         "(elevated-short-interest / unusual-volume / outsized-move). Insider "
+                         "selling is context in market_structure, NOT a flag (routine at large caps); "
+                         "evidence, NOT a prediction",
             "connections": "sourced {connections:[{ticker, name, relation:'supply-chain'|'causal-lead'"
                            "|'peer'|'counter'|'co-mention', label, direction, detail, source}], total, "
                            "by_relation} — the knowledge graph: who this name is wired to and how, so "

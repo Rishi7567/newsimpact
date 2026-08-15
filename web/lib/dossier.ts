@@ -67,6 +67,32 @@ export interface KnowledgeGraph {
   by_relation: Record<string, number>;
 }
 
+export interface MarketStructure {
+  short_interest: {
+    short_pct_float: number | null;
+    shares_short: number | null;
+    short_ratio: number | null;
+    trend: string | null;
+    as_of: string | null;
+  } | null;
+  insiders: {
+    buy_shares: number;
+    sell_shares: number;
+    buys: number;
+    sells: number;
+    net_shares: number;
+    lean: string;
+  } | null;
+  anomalies: {
+    volume_ratio: number | null;
+    ret_z: number | null;
+    last_return_pct: number | null;
+    vol_5d: number | null;
+    vol_20d: number | null;
+    as_of: string | null;
+  } | null;
+}
+
 export interface Dossier {
   schema_version: string;
   ticker: string;
@@ -78,6 +104,7 @@ export interface Dossier {
     catalysts: Sourced<CatalystCalendar>;
     connections: Sourced<KnowledgeGraph>;
     fundamentals: Sourced<Record<string, number | null>>;
+    market_structure: Sourced<MarketStructure>;
     red_flags: Sourced<RedFlag[]>;
     filings: Sourced<Filing[]>;
   };

@@ -10,6 +10,7 @@ import {
   type Connection,
   type Dossier as DossierData,
   type KnowledgeGraph,
+  type MarketStructure,
   type RedFlag,
   type Sourced,
 } from "@/lib/dossier";
@@ -191,6 +192,71 @@ function Connections({ field }: { field: Sourced<KnowledgeGraph> }) {
   );
 }
 
+function MarketStructureView({ field }: { field: Sourced<MarketStructure> }) {
+  const ms = field.value;
+  if (ms === null) {
+    return <p className="text-[12px] text-muted">{field.note ?? "No market-structure data."}</p>;
+  }
+  const si = ms.short_interest;
+  const ins = ms.insiders;
+  const an = ms.anomalies;
+  const leanColor =
+    ins?.lean === "buying" ? "text-up" : ins?.lean === "selling" ? "text-down" : "text-muted";
+  return (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div>
+        <span className="text-[10px] uppercase tracking-wide text-muted">Short interest</span>
+        <div className="text-[12px] text-ink">
+          {si && si.short_pct_float !== null ? (
+            <>
+              {(si.short_pct_float * 100).toFixed(1)}% of float
+              {si.trend ? <span className="text-muted"> · {si.trend}</span> : null}
+              {si.as_of ? (
+                <span className="block text-[10px] text-muted">as of {si.as_of}</span>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-muted">—</span>
+          )}
+        </div>
+      </div>
+      <div>
+        <span className="text-[10px] uppercase tracking-wide text-muted">Insiders</span>
+        <div className="text-[12px]">
+          {ins ? (
+            <>
+              <span className={`font-semibold ${leanColor}`}>{ins.lean}</span>
+              <span className="block text-[10px] text-muted">
+                {ins.buys} buys · {ins.sells} sells
+              </span>
+            </>
+          ) : (
+            <span className="text-muted">—</span>
+          )}
+        </div>
+      </div>
+      <div>
+        <span className="text-[10px] uppercase tracking-wide text-muted">Activity</span>
+        <div className="text-[12px] text-ink">
+          {an && an.volume_ratio !== null ? (
+            <>
+              {an.volume_ratio}× volume
+              {an.last_return_pct !== null ? (
+                <span className="block text-[10px] text-muted">
+                  last move {an.last_return_pct}%
+                  {an.ret_z !== null ? ` (${Math.abs(an.ret_z).toFixed(1)}σ)` : ""}
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-muted">quiet</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RedFlags({ field }: { field: Sourced<RedFlag[]> }) {
   if (field.value === null) {
     return <p className="text-[12px] text-muted">{field.note ?? "No fundamentals to evaluate."}</p>;
@@ -289,6 +355,10 @@ function Body({ d }: { d: DossierData }) {
             ))}
           </div>
         )}
+      </Section>
+
+      <Section title="Market structure" field={s.market_structure}>
+        <MarketStructureView field={s.market_structure} />
       </Section>
 
       <Section title="Recent filings" field={s.filings}>

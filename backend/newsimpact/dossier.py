@@ -17,7 +17,8 @@ import os
 import threading
 import time
 
-from . import catalyst, edgar, fundamentals, knowledge_graph, marketdata, provenance as prov, universe
+from . import (catalyst, edgar, fundamentals, knowledge_graph, market_structure,
+               marketdata, provenance as prov, universe)
 
 _DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 _FLAG_PATH = os.path.join(_DATA, "dossier.json")
@@ -25,7 +26,7 @@ _CACHE_DIR = os.path.join(_DATA, "dossier_cache")
 
 _TTL = 3600            # rebuild an hour-old dossier on access (per-layer TTLs live in the layers)
 _MAX_CACHED = 200      # retention: keep at most this many dossier files (LRU by mtime)
-_SCHEMA_VERSION = "0.4"
+_SCHEMA_VERSION = "0.5"
 
 _lock = threading.Lock()
 _enabled = False
@@ -145,8 +146,21 @@ def build(ticker: str) -> dict:
         )
 
     fundamentals_sec = fundamentals.snapshot(tk) if tk else prov.missing("yfinance", "no ticker given")
-    red_flags_sec = fundamentals.red_flags(tk) if tk else prov.missing("computed", "no ticker given")
     catalysts_sec = catalyst.calendar(tk) if tk else prov.missing("computed", "no ticker given")
+    market_structure_sec = market_structure.signals(tk) if tk else prov.missing("yfinance", "no ticker given")
+
+    # red flags = fundamental flags + market-structure flags, shown in one place
+    if tk:
+        fund_flags = fundamentals.red_flags(tk)
+        ms_flags = market_structure.red_flags(tk)
+        fv = fund_flags.get("value")
+        if fv is None and not ms_flags:
+            red_flags_sec = fund_flags  # honest 'no fundamentals to evaluate'
+        else:
+            red_flags_sec = prov.sourced((fv or []) + ms_flags, "computed", as_of=prov.today_iso(),
+                                         note="fundamental + market-structure red flags")
+    else:
+        red_flags_sec = prov.missing("computed", "no ticker given")
 
     if tk:
         kg = knowledge_graph.connections(tk)
@@ -168,6 +182,7 @@ def build(ticker: str) -> dict:
             "catalysts": catalysts_sec,
             "connections": connections_sec,
             "fundamentals": fundamentals_sec,
+            "market_structure": market_structure_sec,
             "red_flags": red_flags_sec,
             "filings": filings,
         },

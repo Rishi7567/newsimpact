@@ -59,6 +59,12 @@ def _fetch(ticker: str) -> dict | None:
         "debt_to_equity": g("debtToEquity"),         # yfinance reports as a percentage number
         "shares_out": g("sharesOutstanding"),
         "beta": g("beta"),
+        # short-interest fields ride along on the same .info call (read by market_structure.py)
+        "shares_short": g("sharesShort"),
+        "shares_short_prior": g("sharesShortPriorMonth"),
+        "short_ratio": g("shortRatio"),
+        "short_pct_float": g("shortPercentOfFloat"),  # fraction, e.g. 0.05 = 5%
+        "short_date": g("dateShortInterest"),         # epoch seconds — the 'as of' for short data
     }
     # if literally nothing came back, treat as no data rather than a dict of Nones
     return snap if any(v is not None for v in snap.values()) else None

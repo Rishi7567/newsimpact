@@ -53,6 +53,7 @@ def main() -> None:
         import newsimpact.golden  # noqa
         import newsimpact.knowledge_graph  # noqa
         import newsimpact.linker  # noqa
+        import newsimpact.market_structure  # noqa
         import newsimpact.novelty  # noqa
         import newsimpact.pipeline  # noqa
         import newsimpact.returns_cache  # noqa
@@ -673,7 +674,8 @@ def main() -> None:
         d = dossier.build("AAPL")
         assert d["ticker"] == "AAPL" and "as_of" in d and "sections" in d
         assert "value" in d["sections"]["identity"]["name"]        # identity.name is an envelope
-        for key in ("market", "catalysts", "connections", "fundamentals", "red_flags", "filings"):
+        for key in ("market", "catalysts", "connections", "fundamentals", "market_structure",
+                    "red_flags", "filings"):
             assert set(("value", "source", "as_of")) <= set(d["sections"][key]), key
         # a nonsense symbol must not invent identity — value stays None, not fabricated
         d2 = dossier.build("ZZZZNOTREAL")
@@ -751,6 +753,31 @@ def main() -> None:
         assert cat._risk_window([exdiv_near], today)["active"] is False
         return f"index math (Fri {tf}/{lf}), lock-up parse (180/90/none), risk-window gate OK"
     check("catalyst calendar (Phase 2, date + lock-up logic)", catalyst_calendar)
+
+    def market_structure_check():
+        # rule logic is a pure function — unit-test with explicit inputs (testing code paths, not
+        # fabricating a real company). Each rule fires only on present data crossing its threshold.
+        from newsimpact.market_structure import _evaluate_flags
+        tripped = _evaluate_flags({
+            "short_interest": {"short_pct_float": 0.22, "trend": "rising", "as_of": "2026-08-01"},
+            "insiders": {"lean": "selling", "sells": 4, "buys": 0},
+            "anomalies": {"volume_ratio": 3.5, "ret_z": -3.4, "last_return_pct": -8.1},
+        })
+        keys = {f["key"] for f in tripped}
+        assert keys == {"high_short_interest", "unusual_volume", "volatility_spike"}, keys
+        # insider selling is NOT a red flag (routine RSU/comp selling would fire on AAPL every
+        # quarter) — it's context only; insider BUYING is likewise not a *risk*
+        assert not any(f["key"] == "insider_selling" for f in tripped)
+        assert _evaluate_flags({"insiders": {"lean": "selling", "sells": 9, "buys": 0}}) == []
+        # clean market structure trips nothing; absent data never fabricates a flag
+        assert _evaluate_flags({"short_interest": {"short_pct_float": 0.05},
+                                "anomalies": {"volume_ratio": 1.2, "ret_z": 0.4}}) == []
+        assert _evaluate_flags({}) == [] and _evaluate_flags(None) == []
+        # thresholds are strict: exactly at the line does not trip
+        assert _evaluate_flags({"short_interest": {"short_pct_float": 0.15},
+                                "anomalies": {"volume_ratio": 2.9}}) == []
+        return f"3 market-structure rules fire on evidence ({len(tripped)}); insider-sell is context, not a flag"
+    check("market structure (Phase 4, rule logic)", market_structure_check)
 
     def dossier_redflags():
         # Red-flag RULES are a pure function — unit-test the logic with explicit inputs (this is
