@@ -7,7 +7,9 @@ import {
   getDossierStatus,
   setDossierEnabled,
   type CatalystItem,
+  type Connection,
   type Dossier as DossierData,
+  type KnowledgeGraph,
   type RedFlag,
   type Sourced,
 } from "@/lib/dossier";
@@ -140,6 +142,55 @@ function Catalysts({ field }: { field: Sourced<{ items: CatalystItem[]; risk_win
   );
 }
 
+const REL_ORDER = ["supply-chain", "causal-lead", "peer", "counter", "co-mention"];
+const REL_LABEL: Record<string, string> = {
+  "supply-chain": "Suppliers / customers",
+  "causal-lead": "Leads (front-runs)",
+  peer: "Moves with",
+  counter: "Moves against",
+  "co-mention": "Shares the news",
+};
+
+function Connections({ field }: { field: Sourced<KnowledgeGraph> }) {
+  const conns = field.value?.connections ?? [];
+  if (field.value === null || conns.length === 0) {
+    return (
+      <p className="text-[12px] text-muted">
+        {field.note ?? "No measured connections yet."}
+      </p>
+    );
+  }
+  const groups = REL_ORDER.map((rel) => ({
+    rel,
+    items: conns.filter((c: Connection) => c.relation === rel),
+  })).filter((g) => g.items.length > 0);
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-[11px] text-muted">
+        News about any of these can move your stock — so the war-room watches them too.
+      </p>
+      {groups.map((g) => (
+        <div key={g.rel}>
+          <span className="text-[10px] font-bold uppercase tracking-wide text-muted">
+            {REL_LABEL[g.rel] ?? g.rel}
+          </span>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {g.items.map((c) => (
+              <span
+                key={c.ticker}
+                title={`${c.name} — ${c.detail} (${c.source})`}
+                className="rounded bg-panel2 px-1.5 py-0.5 font-mono text-[11px] text-accent ring-1 ring-edge"
+              >
+                {c.ticker}
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function RedFlags({ field }: { field: Sourced<RedFlag[]> }) {
   if (field.value === null) {
     return <p className="text-[12px] text-muted">{field.note ?? "No fundamentals to evaluate."}</p>;
@@ -215,6 +266,10 @@ function Body({ d }: { d: DossierData }) {
 
       <Section title="Red flags" field={s.red_flags}>
         <RedFlags field={s.red_flags} />
+      </Section>
+
+      <Section title="Connections" field={s.connections}>
+        <Connections field={s.connections} />
       </Section>
 
       <Section title="Fundamentals" field={s.fundamentals}>

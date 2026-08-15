@@ -51,6 +51,7 @@ def main() -> None:
         import newsimpact.provenance  # noqa
         import newsimpact.event_study  # noqa
         import newsimpact.golden  # noqa
+        import newsimpact.knowledge_graph  # noqa
         import newsimpact.linker  # noqa
         import newsimpact.novelty  # noqa
         import newsimpact.pipeline  # noqa
@@ -672,7 +673,7 @@ def main() -> None:
         d = dossier.build("AAPL")
         assert d["ticker"] == "AAPL" and "as_of" in d and "sections" in d
         assert "value" in d["sections"]["identity"]["name"]        # identity.name is an envelope
-        for key in ("market", "catalysts", "fundamentals", "red_flags", "filings"):
+        for key in ("market", "catalysts", "connections", "fundamentals", "red_flags", "filings"):
             assert set(("value", "source", "as_of")) <= set(d["sections"][key]), key
         # a nonsense symbol must not invent identity — value stays None, not fabricated
         d2 = dossier.build("ZZZZNOTREAL")
@@ -685,6 +686,35 @@ def main() -> None:
         dossier.set_enabled(False)  # leave the (temp) flag off; real data/dossier.json untouched
         return f"provenance+leak-guard OK; flag default off; sections={list(d['sections'])}"
     check("dossier foundations (Phase 0)", dossier_foundations)
+
+    def knowledge_graph_check():
+        from newsimpact import knowledge_graph as kg, universe
+        known = set(universe.by_ticker())
+        g = kg.connections("AAPL")
+        assert set(g) == {"connections", "total", "by_relation"}
+        assert g["total"] >= 1, "AAPL should have connections"
+        for c in g["connections"]:
+            # exact SYMBOL only — uppercase, not self, and a real universe ticker (never an alias)
+            assert c["ticker"].isupper() and c["ticker"] != "AAPL", c["ticker"]
+            assert c["ticker"] in known, f"{c['ticker']} not a real symbol (alias leak?)"
+            assert set(("relation", "label", "direction", "detail", "source")) <= set(c)
+            assert c["relation"] in kg._REL
+        # related_tickers is the exact routing set the feed uses for indirect news
+        assert kg.related_tickers("AAPL") == {c["ticker"] for c in g["connections"]}
+        # dedup priority: a stronger tie outranks a weaker one for the same neighbor
+        assert kg._REL["supply-chain"][2] > kg._REL["co-mention"][2]
+        # a nonsense symbol invents no connections
+        assert kg.connections("ZZZZNOTREAL")["total"] == 0
+        # indirect-news routing: a connection appearing in a news 'affected' set reaches the
+        # target's dossier; an unrelated name does not (this is how a supplier headline lands)
+        n = g["connections"][0]["ticker"]
+        hits = kg.indirect_hits("AAPL", {n, "ZZZZNOTREAL"})
+        assert any(h["ticker"] == n for h in hits), "connection not routed to dossier"
+        assert all(h["ticker"] != "ZZZZNOTREAL" for h in hits), "unrelated name leaked in"
+        assert all(set(("ticker", "relation", "label")) <= set(h) for h in hits)
+        return (f"AAPL -> {g['total']} connections {g['by_relation']}; exact-symbol OK; "
+                f"indirect routing via {n} OK")
+    check("knowledge graph (Phase 3, connections + exact-symbol)", knowledge_graph_check)
 
     def catalyst_calendar():
         import datetime as dt

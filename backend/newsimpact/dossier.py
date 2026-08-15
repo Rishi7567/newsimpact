@@ -17,7 +17,7 @@ import os
 import threading
 import time
 
-from . import catalyst, edgar, fundamentals, marketdata, provenance as prov, universe
+from . import catalyst, edgar, fundamentals, knowledge_graph, marketdata, provenance as prov, universe
 
 _DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 _FLAG_PATH = os.path.join(_DATA, "dossier.json")
@@ -25,7 +25,7 @@ _CACHE_DIR = os.path.join(_DATA, "dossier_cache")
 
 _TTL = 3600            # rebuild an hour-old dossier on access (per-layer TTLs live in the layers)
 _MAX_CACHED = 200      # retention: keep at most this many dossier files (LRU by mtime)
-_SCHEMA_VERSION = "0.3"
+_SCHEMA_VERSION = "0.4"
 
 _lock = threading.Lock()
 _enabled = False
@@ -148,6 +148,15 @@ def build(ticker: str) -> dict:
     red_flags_sec = fundamentals.red_flags(tk) if tk else prov.missing("computed", "no ticker given")
     catalysts_sec = catalyst.calendar(tk) if tk else prov.missing("computed", "no ticker given")
 
+    if tk:
+        kg = knowledge_graph.connections(tk)
+        connections_sec = prov.sourced(kg, "computed", as_of=prov.today_iso(),
+                                       note="real-world + statistical ties; each carries its source") \
+            if kg["total"] else prov.sourced(kg, "computed", as_of=prov.today_iso(),
+                                             note="no connections found (thin graph or unknown symbol)")
+    else:
+        connections_sec = prov.missing("computed", "no ticker given")
+
     return {
         "schema_version": _SCHEMA_VERSION,
         "ticker": tk,
@@ -157,12 +166,13 @@ def build(ticker: str) -> dict:
             "identity": identity,
             "market": market,
             "catalysts": catalysts_sec,
+            "connections": connections_sec,
             "fundamentals": fundamentals_sec,
             "red_flags": red_flags_sec,
             "filings": filings,
         },
         # placeholders the later phases fill — declared now so the shape is stable:
-        "pending_sections": ["connections", "sentiment", "outlook"],
+        "pending_sections": ["sentiment", "outlook"],
     }
 
 

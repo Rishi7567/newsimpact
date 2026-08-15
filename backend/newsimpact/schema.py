@@ -93,6 +93,10 @@ SIGNAL_SCHEMA: dict = {
             "red_flags": "sourced [{key, severity, label, detail}] — transparent, rule-based, "
                          "each fires only on present data (unprofitable / cash-burn / high-leverage "
                          "/ stretched-valuation / revenue-declining); evidence, NOT a prediction",
+            "connections": "sourced {connections:[{ticker, name, relation:'supply-chain'|'causal-lead'"
+                           "|'peer'|'counter'|'co-mention', label, direction, detail, source}], total, "
+                           "by_relation} — the knowledge graph: who this name is wired to and how, so "
+                           "indirect news (a supplier, a peer) reaches the dossier. Exact symbols only",
             "filings": "sourced [{form, filed, accession, primary_doc, url}] from SEC EDGAR (US-only)",
         },
         "pending_sections": "string[] — layers later phases will fill",

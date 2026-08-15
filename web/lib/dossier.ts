@@ -51,6 +51,22 @@ export interface CatalystCalendar {
   risk_window: RiskWindow;
 }
 
+export interface Connection {
+  ticker: string;
+  name: string;
+  relation: "supply-chain" | "causal-lead" | "peer" | "counter" | "co-mention" | string;
+  label: string;
+  direction: string;
+  detail: string;
+  source: string;
+}
+
+export interface KnowledgeGraph {
+  connections: Connection[];
+  total: number;
+  by_relation: Record<string, number>;
+}
+
 export interface Dossier {
   schema_version: string;
   ticker: string;
@@ -60,6 +76,7 @@ export interface Dossier {
     identity: { ticker: string; name: Sourced<string>; sector: Sourced<string> };
     market: Sourced<Record<string, number | string | null>>;
     catalysts: Sourced<CatalystCalendar>;
+    connections: Sourced<KnowledgeGraph>;
     fundamentals: Sourced<Record<string, number | null>>;
     red_flags: Sourced<RedFlag[]>;
     filings: Sourced<Filing[]>;
