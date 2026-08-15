@@ -24,6 +24,10 @@ class ConnectRequest(BaseModel):
     text: str
 
 
+class DossierFlagRequest(BaseModel):
+    enabled: bool
+
+
 # ── Background adaptive watcher ───────────────────────────────────────────────
 import threading  # noqa: E402
 import time  # noqa: E402
@@ -293,9 +297,10 @@ from contextlib import asynccontextmanager  # noqa: E402
 @asynccontextmanager
 async def _lifespan(app):
     try:  # apply saved Power-Mode profile + any locally-saved AI key before serving
-        from . import power, settings_store
+        from . import dossier, power, settings_store
         power.load()
         settings_store.load_into_env()
+        dossier.load()
     except Exception:
         pass
     threading.Thread(target=_warmup, daemon=True).start()
@@ -351,6 +356,8 @@ def health() -> dict:
     components["mode"] = {"profile": power.profile(), "is_power": power.is_power()}
     components["causal_graph"] = causal.stats() if causal.available() else {"leaders": 0}
     components["propagation"] = propagation.status()  # #3 learned graph propagation (gated)
+    from . import dossier
+    components["dossier"] = dossier.status()  # Company Dossier (Phase 0, flag-gated)
     poller = _watch_state.get("poller")  # type: ignore
     if poller is not None:
         components["ingest"] = poller.stats()
@@ -740,6 +747,43 @@ def settings_llm_clear() -> dict:
     from . import settings_store
 
     return settings_store.clear_llm()
+
+
+@app.get("/settings/dossier")
+def settings_dossier_get() -> dict:
+    """Company-Dossier feature flag + status (off by default until the feature is signed off)."""
+    from . import dossier
+
+    return dossier.status()
+
+
+@app.post("/settings/dossier")
+def settings_dossier_set(req: DossierFlagRequest) -> dict:
+    """Toggle the Company-Dossier feature in-app. Local + machine-scoped, like Power Mode."""
+    from . import dossier
+
+    return dossier.set_enabled(req.enabled)
+
+
+@app.get("/dossier/{ticker}")
+def dossier_get(ticker: str) -> dict:
+    """The source-backed dossier for one onboarded stock (cache-first). 404 while the feature
+    flag is off."""
+    from . import dossier
+
+    if not dossier.enabled():
+        raise HTTPException(status_code=404, detail="dossier feature is off")
+    return dossier.get(ticker)
+
+
+@app.post("/dossier/{ticker}/refresh")
+def dossier_refresh(ticker: str) -> dict:
+    """Force a fresh rebuild of a ticker's dossier."""
+    from . import dossier
+
+    if not dossier.enabled():
+        raise HTTPException(status_code=404, detail="dossier feature is off")
+    return dossier.refresh(ticker)
 
 
 @app.get("/schema")

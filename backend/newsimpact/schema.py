@@ -9,7 +9,7 @@ the raw OpenAPI at /openapi.json.
 from __future__ import annotations
 
 SIGNAL_SCHEMA: dict = {
-    "version": "1.2",
+    "version": "1.3",
     "description": "NewsImpact signal contract — the shape of watcher reads/alerts served "
                    "by GET /watch/state and the GET /stream SSE feed.",
     "affected": {
@@ -68,6 +68,23 @@ SIGNAL_SCHEMA: dict = {
         "brief": "string — one-line market read",
         "convergence": "{ticker, direction, sources, conviction, uncertainty, portfolio}[]",
         "risk": "{label: 'risk-on'|'risk-off'|'mixed', score}",
+    },
+    "dossier": {
+        "_note": "Company Dossier (flag-gated; GET /dossier/{ticker}). Phase 0 skeleton — later "
+                 "phases add catalysts, red_flags, connections, sentiment, outlook. Every field "
+                 "is a PROVENANCE ENVELOPE, never a bare value.",
+        "schema_version": "string — dossier shape version",
+        "ticker": "string",
+        "built_at": "number — unix seconds the dossier was assembled",
+        "as_of": "string — ISO timestamp the dossier is current as of",
+        "sourced_field": "{value, source, url|null, as_of, note} — the envelope every fact uses; "
+                         "value=null with a note = honestly missing, NOT fabricated",
+        "sections": {
+            "identity": "{ticker, name:sourced, sector:sourced}",
+            "market": "sourced quote {price, previous_close, change_pct, currency, market_cap, ...}",
+            "filings": "sourced [{form, filed, accession, primary_doc, url}] from SEC EDGAR (US-only)",
+        },
+        "pending_sections": "string[] — layers later phases will fill",
     },
 }
 

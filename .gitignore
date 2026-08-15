@@ -73,3 +73,8 @@ HANDOFF.md
 
 # Working engineering plan (private, not repo content)
 PLAN-dossier-desk.md
+
+# Company Dossier feature (Phase 0) — local flag + caches, never repo content
+backend/data/dossier.json
+backend/data/dossier_cache/
+backend/data/edgar_cache/

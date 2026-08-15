@@ -42,7 +42,11 @@ def main() -> None:
         import newsimpact.api  # noqa
         import newsimpact.cluster  # noqa
         import newsimpact.connect  # noqa
+        import newsimpact.dossier  # noqa
+        import newsimpact.edgar  # noqa
         import newsimpact.entities  # noqa
+        import newsimpact.marketdata  # noqa
+        import newsimpact.provenance  # noqa
         import newsimpact.event_study  # noqa
         import newsimpact.golden  # noqa
         import newsimpact.linker  # noqa
@@ -634,6 +638,45 @@ def main() -> None:
         hawkes._reset_for_tests()
         return f"burst builds ({s['count']}), decays ({s2['count']}); single ≠ cascade"
     check("hawkes cascade (#2)", hawkes_cascade)
+
+    def dossier_foundations():
+        import os
+        import tempfile
+
+        from newsimpact import dossier, marketdata, provenance as prov
+        # provenance envelope: a real value carries source + as_of; missing() is an honest null
+        s = prov.sourced(123, "unit-test", as_of="2020-01-01")
+        assert s["value"] == 123 and s["source"] == "unit-test" and s["as_of"] == "2020-01-01"
+        m = prov.missing("unit-test", "absent")
+        assert m["value"] is None and m["note"] == "absent"
+        assert prov.is_present(s) and not prov.is_present(m)
+        # look-ahead guard: a value dated AFTER the reference must raise (no future leak)
+        prov.assert_point_in_time("2020-01-01", "2020-06-01")  # past is fine
+        leaked = False
+        try:
+            prov.assert_point_in_time("2020-12-31", "2020-06-01")
+        except ValueError:
+            leaked = True
+        assert leaked, "look-ahead guard did not fire"
+        # feature flag OFF by default; togglable; use a temp flag/cache so we don't touch real data
+        tmp_flag = os.path.join(tempfile.gettempdir(), "ni_dossier_flag_test.json")
+        tmp_cache = os.path.join(tempfile.gettempdir(), "ni_dossier_cache_test")
+        dossier._reset_for_tests(flag_path=tmp_flag, cache_dir=tmp_cache)
+        assert dossier.enabled() is False
+        dossier.set_enabled(True); assert dossier.enabled() is True
+        # build is offline-tolerant and NEVER fabricates: sections are sourced or honest-missing
+        marketdata._reset_for_tests()
+        d = dossier.build("AAPL")
+        assert d["ticker"] == "AAPL" and "as_of" in d and "sections" in d
+        assert "value" in d["sections"]["identity"]["name"]        # identity.name is an envelope
+        for key in ("market", "filings"):
+            assert set(("value", "source", "as_of")) <= set(d["sections"][key]), key
+        # a nonsense symbol must not invent identity — value stays None, not fabricated
+        d2 = dossier.build("ZZZZNOTREAL")
+        assert d2["sections"]["identity"]["name"]["value"] is None
+        dossier.set_enabled(False)  # leave the (temp) flag off; real data/dossier.json untouched
+        return f"provenance+leak-guard OK; flag default off; sections={list(d['sections'])}"
+    check("dossier foundations (Phase 0)", dossier_foundations)
 
     def stance():
         from newsimpact.stance import classify_binary
