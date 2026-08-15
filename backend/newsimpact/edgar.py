@@ -158,6 +158,28 @@ def recent_filings(ticker: str, limit: int = 10) -> list[dict] | None:
     return out
 
 
+def fetch_document(url: str, max_bytes: int = 2_000_000) -> str | None:
+    """Fetch a filing document (e.g. a prospectus) as text, size-capped and throttled, with a
+    24h on-disk cache. Returns decoded text (best-effort) or None. Used to read lock-up terms
+    from an S-1 — we quote the primary source rather than guess."""
+    if not url or not url.startswith("https://www.sec.gov/"):
+        return None  # only EDGAR document hosts
+    key = "doc:" + url
+    cached = _read_cache(key, 24 * 3600)
+    if isinstance(cached, dict) and "text" in cached:
+        return cached["text"]
+    _throttle()
+    req = urllib.request.Request(url, headers={"User-Agent": _UA})
+    try:
+        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+            raw = resp.read(max_bytes)
+        text = raw.decode("utf-8", errors="ignore")
+        _write_cache(key, {"text": text})
+        return text
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        return None
+
+
 def available() -> bool:
     """True if we can reach EDGAR's CIK map (i.e., the primary-source spine is usable)."""
     return bool(_load_cik_map())

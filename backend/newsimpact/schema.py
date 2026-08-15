@@ -82,6 +82,11 @@ SIGNAL_SCHEMA: dict = {
         "sections": {
             "identity": "{ticker, name:sourced, sector:sourced}",
             "market": "sourced quote {price, previous_close, change_pct, currency, market_cap, ...}",
+            "catalysts": "sourced {items:[{date|null, days_until|null, type:'earnings'|'lockup'|"
+                         "'ex-dividend'|'index-review', title, detail, source, url, severity, "
+                         "estimated}], risk_window:{active, nearest, type, date, days_until}} — the "
+                         "early-warning layer; lock-up terms are read from the prospectus when "
+                         "confirmable, else flagged date-TBD (never a fabricated date)",
             "fundamentals": "sourced {market_cap, trailing_pe, price_to_sales, profit_margin, "
                             "revenue, revenue_growth, free_cash_flow, total_cash, total_debt, "
                             "debt_to_equity, beta, ...} via yfinance",

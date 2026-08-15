@@ -17,7 +17,7 @@ import os
 import threading
 import time
 
-from . import edgar, fundamentals, marketdata, provenance as prov, universe
+from . import catalyst, edgar, fundamentals, marketdata, provenance as prov, universe
 
 _DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 _FLAG_PATH = os.path.join(_DATA, "dossier.json")
@@ -25,7 +25,7 @@ _CACHE_DIR = os.path.join(_DATA, "dossier_cache")
 
 _TTL = 3600            # rebuild an hour-old dossier on access (per-layer TTLs live in the layers)
 _MAX_CACHED = 200      # retention: keep at most this many dossier files (LRU by mtime)
-_SCHEMA_VERSION = "0.2"
+_SCHEMA_VERSION = "0.3"
 
 _lock = threading.Lock()
 _enabled = False
@@ -146,6 +146,7 @@ def build(ticker: str) -> dict:
 
     fundamentals_sec = fundamentals.snapshot(tk) if tk else prov.missing("yfinance", "no ticker given")
     red_flags_sec = fundamentals.red_flags(tk) if tk else prov.missing("computed", "no ticker given")
+    catalysts_sec = catalyst.calendar(tk) if tk else prov.missing("computed", "no ticker given")
 
     return {
         "schema_version": _SCHEMA_VERSION,
@@ -155,12 +156,13 @@ def build(ticker: str) -> dict:
         "sections": {
             "identity": identity,
             "market": market,
+            "catalysts": catalysts_sec,
             "fundamentals": fundamentals_sec,
             "red_flags": red_flags_sec,
             "filings": filings,
         },
         # placeholders the later phases fill — declared now so the shape is stable:
-        "pending_sections": ["catalysts", "connections", "sentiment", "outlook"],
+        "pending_sections": ["connections", "sentiment", "outlook"],
     }
 
 

@@ -40,6 +40,7 @@ def main() -> None:
     # imports
     def imports():
         import newsimpact.api  # noqa
+        import newsimpact.catalyst  # noqa
         import newsimpact.cluster  # noqa
         import newsimpact.connect  # noqa
         import newsimpact.dossier  # noqa
@@ -671,7 +672,7 @@ def main() -> None:
         d = dossier.build("AAPL")
         assert d["ticker"] == "AAPL" and "as_of" in d and "sections" in d
         assert "value" in d["sections"]["identity"]["name"]        # identity.name is an envelope
-        for key in ("market", "fundamentals", "red_flags", "filings"):
+        for key in ("market", "catalysts", "fundamentals", "red_flags", "filings"):
             assert set(("value", "source", "as_of")) <= set(d["sections"][key]), key
         # a nonsense symbol must not invent identity — value stays None, not fabricated
         d2 = dossier.build("ZZZZNOTREAL")
@@ -684,6 +685,42 @@ def main() -> None:
         dossier.set_enabled(False)  # leave the (temp) flag off; real data/dossier.json untouched
         return f"provenance+leak-guard OK; flag default off; sections={list(d['sections'])}"
     check("dossier foundations (Phase 0)", dossier_foundations)
+
+    def catalyst_calendar():
+        import datetime as dt
+
+        from newsimpact import catalyst as cat
+        # index-review date math: results are Fridays in the right week/month, and in the future
+        tf = cat._third_friday(2026, 3)
+        assert tf.weekday() == 4 and 15 <= tf.day <= 21, tf
+        lf = cat._last_friday(2026, 6)
+        assert lf.weekday() == 4 and lf.day >= 22, lf
+        today = dt.date(2026, 8, 15)
+        sp = cat._next_sp_rebalance(today)
+        assert sp.weekday() == 4 and sp.month in (3, 6, 9, 12) and sp >= today, sp
+        ru = cat._next_russell_recon(today)
+        assert ru.month == 6 and ru.weekday() == 4 and ru >= today, ru
+        assert cat._days_until(dt.date(2026, 8, 20), today) == 5
+        # lock-up parser: reads a real term near lock-up language; refuses to guess otherwise
+        assert cat._parse_lockup_days("shares are subject to a lock-up for a period of 180 days") == 180
+        assert cat._parse_lockup_days("a lock-up agreement of 90 days following the offering") == 90
+        assert cat._parse_lockup_days("no relevant restriction language here") is None
+        assert cat._parse_lockup_days("lock-up of 10 days") is None  # out of plausible range
+        # risk window: fires only on a real DATED catalyst inside the horizon
+        near = cat._mk(today + dt.timedelta(days=5), "earnings", "Earnings", "", "yfinance",
+                       None, "medium", False, today)
+        far = cat._mk(today + dt.timedelta(days=90), "earnings", "Earnings", "", "yfinance",
+                      None, "medium", False, today)
+        tbd = cat._mk(None, "lockup", "IPO lock-up ahead", "", "SEC EDGAR", None, "high", True, today)
+        assert cat._risk_window([near, far], today)["active"] is True
+        assert cat._risk_window([far, tbd], today)["active"] is False  # far away + undated TBD
+        # a low-severity event that's near (ex-dividend) must NOT raise the banner — mechanical,
+        # not risk; only medium/high catalysts (earnings, lock-up) light the elevated-risk window
+        exdiv_near = cat._mk(today + dt.timedelta(days=3), "ex-dividend", "Ex-dividend", "",
+                             "yfinance", None, "low", False, today)
+        assert cat._risk_window([exdiv_near], today)["active"] is False
+        return f"index math (Fri {tf}/{lf}), lock-up parse (180/90/none), risk-window gate OK"
+    check("catalyst calendar (Phase 2, date + lock-up logic)", catalyst_calendar)
 
     def dossier_redflags():
         # Red-flag RULES are a pure function — unit-test the logic with explicit inputs (this is

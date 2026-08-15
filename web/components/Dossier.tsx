@@ -6,6 +6,7 @@ import {
   getDossier,
   getDossierStatus,
   setDossierEnabled,
+  type CatalystItem,
   type Dossier as DossierData,
   type RedFlag,
   type Sourced,
@@ -81,6 +82,64 @@ const FUND_ROWS: [string, string, (v: number | null) => string][] = [
   ["beta", "Beta", (v) => num(v, 2)],
 ];
 
+const CAT_ICON: Record<string, string> = {
+  earnings: "📊",
+  lockup: "🔓",
+  "ex-dividend": "💰",
+  "index-review": "📇",
+};
+
+function whenLabel(days: number | null): string {
+  if (days === null) return "date TBD";
+  if (days === 0) return "today";
+  return days > 0 ? `in ${days}d` : `${-days}d ago`;
+}
+
+function Catalysts({ field }: { field: Sourced<{ items: CatalystItem[]; risk_window: unknown }> }) {
+  const items = field.value?.items ?? [];
+  if (field.value === null) {
+    return <p className="text-[12px] text-muted">{field.note ?? "No catalyst data."}</p>;
+  }
+  if (items.length === 0) {
+    return <p className="text-[12px] text-muted">No scheduled catalysts in the window.</p>;
+  }
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {items.map((c, i) => {
+        const sev =
+          c.severity === "high" ? "text-down" : c.severity === "medium" ? "text-warn" : "text-muted";
+        return (
+          <li key={`${c.type}-${c.date ?? "tbd"}-${i}`} className="flex items-baseline gap-2">
+            <span className="w-16 shrink-0 text-right font-mono text-[11px] font-semibold text-ink">
+              {whenLabel(c.days_until)}
+            </span>
+            <span className="shrink-0">{CAT_ICON[c.type] ?? "•"}</span>
+            <span className="min-w-0 flex-1 text-[12px]">
+              <span className={`font-semibold ${sev}`}>{c.title}</span>
+              {c.estimated ? (
+                <span className="ml-1 rounded bg-panel2 px-1 py-0.5 text-[9px] uppercase text-muted">
+                  est
+                </span>
+              ) : null}
+              <span className="block text-[11px] leading-snug text-muted">{c.detail}</span>
+              <span className="text-[10px] text-muted">
+                {c.date ? `${c.date} · ` : ""}
+                {c.url ? (
+                  <a href={c.url} target="_blank" rel="noreferrer" className="underline hover:text-ink">
+                    {c.source}
+                  </a>
+                ) : (
+                  c.source
+                )}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function RedFlags({ field }: { field: Sourced<RedFlag[]> }) {
   if (field.value === null) {
     return <p className="text-[12px] text-muted">{field.note ?? "No fundamentals to evaluate."}</p>;
@@ -117,9 +176,22 @@ function Body({ d }: { d: DossierData }) {
   const price = typeof mkt?.price === "number" ? mkt.price : null;
   const change = typeof mkt?.change_pct === "number" ? mkt.change_pct : null;
   const changeColor = change === null ? "text-muted" : change >= 0 ? "text-up" : "text-down";
+  const rw = s.catalysts.value?.risk_window;
 
   return (
     <div className="flex flex-col gap-3">
+      {/* elevated-risk-window banner — the early warning, front and center */}
+      {rw?.active ? (
+        <div className="flex items-center gap-2 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2">
+          <span className="text-base">⚠</span>
+          <span className="text-[12px] text-ink">
+            <span className="font-bold text-warn">Elevated-risk window</span> — {rw.nearest}{" "}
+            {rw.days_until === 0 ? "today" : `in ${rw.days_until} day${rw.days_until === 1 ? "" : "s"}`}
+            {rw.date ? ` (${rw.date})` : ""}.
+          </span>
+        </div>
+      ) : null}
+
       {/* identity + price header */}
       <div className="flex items-end justify-between gap-3">
         <div>
@@ -136,6 +208,10 @@ function Body({ d }: { d: DossierData }) {
           </div>
         </div>
       </div>
+
+      <Section title="Catalyst calendar" field={s.catalysts}>
+        <Catalysts field={s.catalysts} />
+      </Section>
 
       <Section title="Red flags" field={s.red_flags}>
         <RedFlags field={s.red_flags} />

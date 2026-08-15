@@ -25,6 +25,32 @@ export interface Filing {
   url: string;
 }
 
+export interface CatalystItem {
+  date: string | null;
+  days_until: number | null;
+  type: "earnings" | "lockup" | "ex-dividend" | "index-review" | string;
+  title: string;
+  detail: string;
+  source: string;
+  url?: string | null;
+  severity: "high" | "medium" | "low" | string;
+  estimated: boolean;
+}
+
+export interface RiskWindow {
+  active: boolean;
+  horizon_days?: number;
+  nearest?: string;
+  type?: string;
+  date?: string;
+  days_until?: number;
+}
+
+export interface CatalystCalendar {
+  items: CatalystItem[];
+  risk_window: RiskWindow;
+}
+
 export interface Dossier {
   schema_version: string;
   ticker: string;
@@ -33,6 +59,7 @@ export interface Dossier {
   sections: {
     identity: { ticker: string; name: Sourced<string>; sector: Sourced<string> };
     market: Sourced<Record<string, number | string | null>>;
+    catalysts: Sourced<CatalystCalendar>;
     fundamentals: Sourced<Record<string, number | null>>;
     red_flags: Sourced<RedFlag[]>;
     filings: Sourced<Filing[]>;
