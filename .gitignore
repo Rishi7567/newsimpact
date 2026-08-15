@@ -70,3 +70,6 @@ backend/data/causal_graph.json
 backend/data/propagation.npz
 
 HANDOFF.md
+
+# Working engineering plan (private, not repo content)
+PLAN-dossier-desk.md
