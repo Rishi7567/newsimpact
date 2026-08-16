@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { searchUniverse, type UniverseHit } from "@/lib/universe";
+import TheDesk from "./TheDesk";
 import {
   getDossier,
   getDossierStatus,
@@ -464,6 +465,10 @@ function Body({ d }: { d: DossierData }) {
 
       <Section title="Outlook" field={s.outlook}>
         <OutlookView field={s.outlook} />
+      </Section>
+
+      <Section title="The Desk">
+        <TheDesk ticker={d.ticker} />
       </Section>
 
       <Section title="Catalyst calendar" field={s.catalysts}>

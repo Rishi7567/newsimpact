@@ -43,6 +43,8 @@ def main() -> None:
         import newsimpact.catalyst  # noqa
         import newsimpact.cluster  # noqa
         import newsimpact.connect  # noqa
+        import newsimpact.desk  # noqa
+        import newsimpact.desk_store  # noqa
         import newsimpact.dossier  # noqa
         import newsimpact.edgar  # noqa
         import newsimpact.entities  # noqa
@@ -757,6 +759,56 @@ def main() -> None:
         assert cat._risk_window([exdiv_near], today)["active"] is False
         return f"index math (Fri {tf}/{lf}), lock-up parse (180/90/none), risk-window gate OK"
     check("catalyst calendar (Phase 2, date + lock-up logic)", catalyst_calendar)
+
+    def desk_check():
+        import os
+        import tempfile
+
+        from newsimpact import desk, desk_store
+        p = os.path.join(tempfile.gettempdir(), "desk_verify.json")
+        desk_store._reset_for_tests(p)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("{}")  # clean slate
+
+        def sec(v):
+            return {"value": v}
+
+        # structured extraction: direction, MNPI, and honest ambiguity
+        assert desk.extract("company signed a big supply contract", "confirmed")["direction"] == 1
+        assert desk.extract("company warns of layoffs and a lawsuit", "heard")["direction"] == -1
+        assert desk.extract("the company held a meeting today", "heard")["direction"] == 0
+        assert desk.extract("my source inside says the deal is not public yet")["mnpi"] is True
+        # credibility -> weight: ordered and capped (a hunch can nudge, not dominate)
+        assert desk._claim_weight("confirmed") > desk._claim_weight("heard") > desk._claim_weight("rumor")
+        assert desk._claim_weight("confirmed") <= 0.7
+        # an ambiguous claim is NOT stored (asks for direction instead)
+        amb = desk.process("AMBX", "the company held a meeting today", sections={"red_flags": sec([])})
+        assert amb["ok"] is False and amb["reason"] == "ambiguous"
+
+        neutral = {"red_flags": sec([]), "sentiment": sec(None), "fundamentals": sec({}),
+                   "catalysts": sec({})}
+        # a strong claim flips a NEUTRAL baseline, and sensitivity says it reverts if wrong
+        r = desk.process("FLIPX", "confirmed massive new orders and a buyback", "confirmed",
+                         sections=neutral)
+        assert r["ok"] and r["base_lean"] == "neutral" and r["combined_lean"] == "bullish"
+        assert r["user_driven"] is True and "reverts" in r["sensitivity"]
+        # reversible by design: remove -> the read reverts to the data-only base
+        r2 = desk.remove("FLIPX", r["applied"]["id"], neutral)
+        assert r2["combined_lean"] == "neutral" and r2["removed"] is True
+        # influence cap: many distinct bullish claims can't push user_net past the aggregate cap
+        for txt in ("supply contract signed", "record product demand", "buyback authorized",
+                    "regulatory approval granted", "partnership expansion", "new factory launch"):
+            desk.process("CAPX", "confirmed " + txt, "confirmed", sections=neutral)
+        cap = desk.read("CAPX", neutral)
+        assert cap["user_net"] <= 1.0 + 1e-9 and len(cap["assumptions"]) >= 4
+        # conflicting inputs are surfaced, not silently averaged
+        desk.process("CONFX", "confirmed a new contract was signed", "confirmed", sections=neutral)
+        desk.process("CONFX", "confirmed a lawsuit and layoffs are coming", "confirmed", sections=neutral)
+        assert desk.read("CONFX", neutral)["conflict"] is True
+        # credibility multiplier stays bounded
+        assert 0.7 <= desk_store.credibility_multiplier() <= 1.15
+        return "extract/weight/cap/flip/reverse/conflict/mnpi OK"
+    check("the desk (Feature B, HITL reasoning)", desk_check)
 
     def outlook_check():
         from newsimpact import outlook

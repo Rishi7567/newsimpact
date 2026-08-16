@@ -28,6 +28,17 @@ class DossierFlagRequest(BaseModel):
     enabled: bool
 
 
+class DeskMessageRequest(BaseModel):
+    text: str
+    user_confidence: str | None = None   # 'rumor' | 'heard' | 'confirmed'
+    direction: int | None = None         # +1 bullish / -1 bearish (UI override; else inferred)
+    horizon_days: int = 30
+
+
+class DeskFeedbackRequest(BaseModel):
+    panned_out: bool
+
+
 # ── Background adaptive watcher ───────────────────────────────────────────────
 import threading  # noqa: E402
 import time  # noqa: E402
@@ -784,6 +795,57 @@ def dossier_refresh(ticker: str) -> dict:
     if not dossier.enabled():
         raise HTTPException(status_code=404, detail="dossier feature is off")
     return dossier.refresh(ticker)
+
+
+def _desk_sections(ticker: str) -> dict:
+    """The Desk reasons over the dossier's current sections (cache-first)."""
+    from . import dossier
+
+    return dossier.get(ticker).get("sections", {})
+
+
+@app.get("/desk/{ticker}")
+def desk_read(ticker: str) -> dict:
+    """The current combined read for a ticker: the data-only lean, your-inputs lean, active
+    assumptions, and whether your input is what's driving it. 404 while the feature is off."""
+    from . import desk, dossier
+
+    if not dossier.enabled():
+        raise HTTPException(status_code=404, detail="dossier feature is off")
+    return desk.read(ticker.upper(), _desk_sections(ticker))
+
+
+@app.post("/desk/{ticker}/message")
+def desk_message(ticker: str, req: DeskMessageRequest) -> dict:
+    """Add what you know. Returns the weighted, reversible update (with the MNPI flag, before/after
+    read, and an honest sensitivity note). Your input stays on this machine."""
+    from . import desk, dossier
+
+    if not dossier.enabled():
+        raise HTTPException(status_code=404, detail="dossier feature is off")
+    return desk.process(ticker, req.text, req.user_confidence, req.direction,
+                        req.horizon_days, _desk_sections(ticker))
+
+
+@app.post("/desk/{ticker}/assumptions/{aid}/remove")
+def desk_remove(ticker: str, aid: str) -> dict:
+    """Drop an assumption; the read recomputes without it (reversible by design)."""
+    from . import desk, dossier
+
+    if not dossier.enabled():
+        raise HTTPException(status_code=404, detail="dossier feature is off")
+    return desk.remove(ticker, aid, _desk_sections(ticker))
+
+
+@app.post("/desk/{ticker}/feedback")
+def desk_feedback(ticker: str, req: DeskFeedbackRequest) -> dict:
+    """Tell us whether your intel panned out — tunes how much your future tips are weighted
+    (locally). Returns the running hit/miss tally."""
+    from . import desk, dossier
+
+    if not dossier.enabled():
+        raise HTTPException(status_code=404, detail="dossier feature is off")
+    return desk.feedback(req.panned_out)
 
 
 @app.get("/schema")

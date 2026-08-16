@@ -78,3 +78,6 @@ PLAN-dossier-desk.md
 backend/data/dossier.json
 backend/data/dossier_cache/
 backend/data/edgar_cache/
+
+# The Desk — private, local assumption log (never repo content)
+backend/data/desk_log.json
