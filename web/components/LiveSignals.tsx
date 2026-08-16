@@ -297,7 +297,7 @@ export default function LiveSignals() {
   if (noApi) {
     return (
       <aside className="flex h-full flex-col gap-3 rounded-lg border border-edge bg-panel p-3">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">Live Signals</h2>
+        <h2 className="sec-head">Live Signals</h2>
         <EmptyState title="Live feed needs the backend">
           Start the API and set{" "}
           <span className="font-mono text-accent">NEXT_PUBLIC_API_BASE_URL</span> — it then reads
@@ -325,7 +325,7 @@ export default function LiveSignals() {
   return (
     <aside className="flex h-full flex-col gap-3 overflow-y-auto rounded-lg border border-edge bg-panel p-3">
       <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-muted">
+        <h2 className="sec-head">
           Live Signals
           <span
             className={`h-1.5 w-1.5 rounded-full ${state?.running ? "animate-livepulse bg-up" : "bg-muted"}`}
