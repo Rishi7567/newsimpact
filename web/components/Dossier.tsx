@@ -65,9 +65,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-edge bg-panel2/40 p-3">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-accent">{title}</span>
+    <div className="card p-3.5">
+      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+        <span className="sec-head">{title}</span>
         {field ? <Prov field={field} /> : null}
       </div>
       {children}
