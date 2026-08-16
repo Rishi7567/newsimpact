@@ -10,20 +10,20 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        bg: "#0b0f17", // base — dark navy
-        panel: "#10151f",
-        panel2: "#161d2a",
-        edge: "#222c3a",
-        edgeStrong: "#2c3849",
-        ink: "#e8eef7",
-        muted: "#93a1b5",
-        inkFaint: "#647689",
+        bg: "#070b12", // base — deeper for stronger panel/border separation
+        panel: "#121826", // panel surface (raised off the base)
+        panel2: "#1b2434", // raised card — clearly lighter than panel
+        edge: "#2b3a4e", // default border — visible, concrete structure
+        edgeStrong: "#3d5069", // dividers / active border
+        ink: "#eef3fb", // primary text — brighter for punch
+        muted: "#9aa8bd", // secondary text (AA at 12px on panel)
+        inkFaint: "#6b7d93", // captions / disabled
         accent: "#ffb020", // signature amber/phosphor
         accentStrong: "#ffc24d",
         accentInk: "#0b0f17", // text/ink that sits on an amber fill
         up: "#2bd888",
         down: "#ff5a70",
-        uncertain: "#93a1b5",
+        uncertain: "#9aa8bd",
         warn: "#ff8a4c",
       },
       fontFamily: {
