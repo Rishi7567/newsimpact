@@ -24,13 +24,14 @@ const TRANSCRIPT_STEP_MS = 2600; // pace transcript lines stream in
 const IMPACT_REVEAL_START = 4; // reveal impacts once the hawkish line lands
 
 export default function Home() {
-  const [rightMode, setRightMode] = useState<"golden" | "scanner" | "live" | "proof">("golden");
+  const [rightMode, setRightMode] = useState<"scanner" | "live" | "proof">("live");
   const [rightWidth, setRightWidth] = useState(380); // px width of the stock panel
   const dragging = useRef(false);
   const lastTopAlert = useRef<string | null>(null);
   const init = useWall((s) => s.init);
   const rotate = useWall((s) => s.rotate);
   const demoActive = useWall((s) => s.demoActive);
+  const stopDemo = useWall((s) => s.stopDemo);
   const goldenPath = useWall((s) => s.goldenPath);
   const setGoldenPath = useWall((s) => s.setGoldenPath);
   const setWatch = useWall((s) => s.setWatch);
@@ -207,31 +208,34 @@ export default function Home() {
           <div
             role="tablist"
             aria-label="Right panel view"
-            className="flex gap-0.5 rounded-lg border border-edge bg-panel p-0.5"
+            className="flex gap-1 rounded-lg border border-edge bg-panel p-1"
           >
-            {(["golden", "scanner", "live", "proof"] as const).map((m) => {
-              const active = rightMode === m;
+            {(["scanner", "live", "proof"] as const).map((m) => {
+              const active = rightMode === m && !demoActive;
               return (
                 <button
                   key={m}
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setRightMode(m)}
+                  onClick={() => {
+                    if (demoActive) stopDemo(); // clicking a live tab exits the demo
+                    setRightMode(m);
+                  }}
                   className={[
-                    "flex-1 rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors duration-[120ms]",
+                    "flex-1 rounded-md px-2 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wide transition-colors duration-[120ms]",
                     active
                       ? "bg-accent text-accentInk shadow-card"
                       : "text-muted hover:bg-panel2 hover:text-ink",
                   ].join(" ")}
                 >
-                  {m === "golden" ? "Golden" : m === "scanner" ? "Scanner" : m === "live" ? "Signals" : "Proof"}
+                  {m === "scanner" ? "Scanner" : m === "live" ? "Signals" : "Proof"}
                 </button>
               );
             })}
           </div>
           <div className="min-h-[480px] flex-1 lg:min-h-0">
-            {rightMode === "golden" ? (
-              <ImpactPanel />
+            {demoActive ? (
+              <ImpactPanel /> /* the Golden-path demo streams here while ▶ Play is active */
             ) : rightMode === "scanner" ? (
               <SignalScanner />
             ) : rightMode === "live" ? (
