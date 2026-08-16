@@ -33,7 +33,7 @@ function ImpactRow({ s, dim, spark }: { s: StockImpact; dim: boolean; spark?: nu
   return (
     <div
       className={[
-        "rounded-md border border-edge bg-panel2 p-2.5 transition-all",
+        "card p-2.5 transition-all",
         dim ? "translate-y-1 opacity-0" : "animate-flash opacity-100",
       ].join(" ")}
     >
@@ -108,13 +108,17 @@ export default function ImpactPanel() {
   return (
     <aside className="flex h-full flex-col gap-3 overflow-y-auto rounded-lg border border-edge bg-panel p-3">
       {/* Analysis card */}
-      <div className="rounded-md border border-edge bg-panel2 p-3">
+      <div className="card p-3">
         <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-muted">
-            Live read · {a.eventDate}
+          <h2 className="sec-head">
+            Golden path · {a.eventDate}
             <span
               className={`h-1.5 w-1.5 rounded-full ${dataLive ? "bg-up animate-livepulse" : "bg-muted"}`}
-              title={dataLive ? "served by live API" : "seeded (offline) data"}
+              title={
+                dataLive
+                  ? "Replay of a real past event, analyzed live by the engine (not today's news — see the Signals tab for live)"
+                  : "seeded (offline) demo data"
+              }
             />
           </h2>
           <StanceBadge a={a} />
@@ -155,7 +159,7 @@ export default function ImpactPanel() {
 
       {/* Price chart of the cleanest signal */}
       {a.cleanestSignal && (
-        <div className="rounded-md border border-edge bg-panel2 p-2">
+        <div className="card p-2">
           <div className="mb-1 text-[11px] text-muted">
             chart · <span className="font-mono text-ink">{a.cleanestSignal}</span> · 6mo
           </div>
@@ -165,7 +169,7 @@ export default function ImpactPanel() {
 
       {/* Affected instruments */}
       <div className="flex items-center justify-between px-0.5">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">
+        <h2 className="sec-head">
           Affected ({impacts.length})
         </h2>
         <span className="text-[11px] text-muted">
