@@ -13,7 +13,7 @@ function dirArrow(d: string) {
 
 function Row({ a }: { a: AffectedStock }) {
   return (
-    <div className="rounded-md border border-edge bg-panel2 p-2">
+    <div className="card p-2">
       <div className="flex items-center justify-between">
         <div className="flex items-baseline gap-2">
           <span className="font-mono text-sm font-bold text-ink">{a.ticker}</span>
@@ -91,7 +91,7 @@ export default function SignalScanner() {
   return (
     <aside className="flex h-full flex-col gap-3 overflow-y-auto rounded-lg border border-edge bg-panel p-3">
       <div>
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">
+        <h2 className="sec-head">
           Signal Scanner · news → stocks
         </h2>
         <p className="mt-1 text-[11px] text-muted/80">
@@ -137,7 +137,7 @@ export default function SignalScanner() {
 
       {result && (
         <>
-          <div className="rounded-md border border-edge bg-panel2 p-2 text-[12px]">
+          <div className="card p-2 text-[12px]">
             <div className="flex items-center justify-between">
               <span className="text-muted">
                 theme move{" "}
