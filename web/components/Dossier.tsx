@@ -618,9 +618,7 @@ export default function Dossier({ open, onClose }: { open: boolean; onClose: () 
     >
       <div className="my-8 flex w-full max-w-2xl flex-col gap-3 rounded-xl border border-edge bg-panel p-5 shadow-card">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-ink">
-            Company Dossier <span className="text-[10px] font-normal text-muted">preview</span>
-          </h2>
+          <h2 className="text-sm font-bold text-ink">Company Dossier</h2>
           <button onClick={onClose} className="text-[11px] text-muted hover:text-ink">
             Close
           </button>
@@ -630,14 +628,14 @@ export default function Dossier({ open, onClose }: { open: boolean; onClose: () 
           <div className="rounded-lg border border-dashed border-edge bg-panel2/40 p-4">
             <p className="text-[13px] text-ink">A source-backed research file for any stock.</p>
             <p className="mt-1 text-[12px] text-muted">
-              Price, red flags, fundamentals, and filings — every fact cited, nothing guessed. This
-              is an early preview; turn it on to try it. Stays on this machine.
+              Price, red flags, fundamentals, and filings — every fact cited, nothing guessed. It&apos;s
+              off by default — turn it on to use it. Stays on this machine.
             </p>
             <button
               onClick={enable}
               className="mt-3 rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-accentInk hover:bg-accent/85"
             >
-              Enable preview
+              Enable Dossier
             </button>
           </div>
         ) : enabled === null ? (

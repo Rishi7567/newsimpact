@@ -120,7 +120,7 @@ export default function Header() {
         <button
           onClick={() => setDossierOpen(true)}
           className="flex items-center gap-1 rounded-md bg-panel2 px-2.5 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:bg-edge hover:text-ink"
-          title="Company Dossier — a source-backed research file for any stock (preview)"
+          title="Company Dossier — a source-backed research file for any stock"
         >
           🔎 Dossier
         </button>
