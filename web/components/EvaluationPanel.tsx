@@ -19,7 +19,7 @@ function pct(n?: number | null) {
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-edge bg-panel2 p-2.5">
+    <div className="card p-2.5">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{title}</div>
       <div className="mt-1 text-[13px] text-ink">{children}</div>
     </div>
@@ -41,7 +41,7 @@ export default function EvaluationPanel() {
   if (noApi) {
     return (
       <aside className="flex h-full flex-col gap-3 rounded-lg border border-edge bg-panel p-3">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">Proof</h2>
+        <h2 className="sec-head">Proof</h2>
         <EmptyState title="Backend offline">
           The measured metrics — stance accuracy, meta-labeling, event studies — are computed
           live by the API. Start it to see the numbers.
@@ -57,7 +57,7 @@ export default function EvaluationPanel() {
 
   return (
     <aside className="flex h-full flex-col gap-3 overflow-y-auto rounded-lg border border-edge bg-panel p-3">
-      <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">
+      <h2 className="sec-head">
         Proof — measured &amp; checkable
       </h2>
 
@@ -228,7 +228,7 @@ export default function EvaluationPanel() {
         <a
           href={signalsExportUrl("csv") ?? undefined}
           download
-          className="rounded-md border border-edge bg-panel2 px-2.5 py-1.5 text-center text-[11px] font-semibold text-accent transition-colors hover:bg-edge"
+          className="card px-2.5 py-1.5 text-center text-[11px] font-semibold text-accent transition-colors hover:bg-edge"
           title="Download every logged call + its real outcome — verify the engine in your own backtests"
         >
           ⬇ Export signals (CSV) — for your own backtests
