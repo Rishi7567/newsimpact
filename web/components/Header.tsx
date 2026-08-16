@@ -59,29 +59,32 @@ export default function Header() {
   const statusLabel = !health ? "offline" : health.status === "ok" ? "systems ok" : "degraded";
 
   return (
-    <header className="flex items-center justify-between gap-4 border-b border-edge px-4 py-2.5">
+    <header className="flex items-center justify-between gap-4 border-b-2 border-edgeStrong bg-panel px-4 py-3">
       <div className="flex items-center gap-3">
-        <div className="flex h-7 w-7 items-center justify-center rounded bg-accent font-bold text-accentInk">
+        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-accent text-base font-black text-accentInk shadow-card">
           N
         </div>
-        <div>
-          <h1 className="text-sm font-bold tracking-wide text-ink">
-            NewsImpact <span className="text-muted">· war-room</span>
+        <div className="leading-none">
+          <h1 className="flex items-center gap-2 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-ink">
+            <span className="text-accent">▮</span>NEWSIMPACT
+            <span className="rounded border border-edge px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.2em] text-muted">
+              WAR ROOM
+            </span>
           </h1>
-          <p className="text-[10px] text-muted">
+          <p className="mt-1.5 text-[10px] tracking-wide text-muted">
             live news → meaning → market impact, with the receipts
           </p>
         </div>
       </div>
 
-      <div className="hidden items-center gap-2 text-[11px] text-muted md:flex">
-        <span className="rounded bg-panel2 px-2 py-1">{goldenPath.title}</span>
-        <span className="rounded bg-panel2 px-2 py-1">{goldenPath.subtitle}</span>
+      <div className="hidden items-center gap-2 text-[11px] text-muted xl:flex">
+        <span className="rounded-md border border-edge bg-panel2 px-2 py-1">{goldenPath.title}</span>
+        <span className="rounded-md border border-edge bg-panel2 px-2 py-1">{goldenPath.subtitle}</span>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <span
-          className="flex items-center gap-1.5 rounded bg-panel2 px-2 py-1 text-[10px] text-muted"
+          className="flex items-center gap-1.5 rounded-md border border-edge bg-panel2 px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted"
           title={
             health
               ? Object.entries(health.components)
@@ -90,15 +93,19 @@ export default function Header() {
               : "backend offline (frontend-only mode)"
           }
         >
-          <span className={`h-1.5 w-1.5 rounded-full ${statusColor}`} />
+          <span
+            className={`h-2 w-2 rounded-full ${statusColor} ${
+              health && health.status === "ok" ? "animate-livepulse" : ""
+            }`}
+          />
           {statusLabel}
         </span>
         <button
           onClick={() => setOnboardingOpen(true)}
           className={`flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
             holdings > 0
-              ? "bg-accent/15 text-accent hover:bg-accent/25"
-              : "bg-panel2 text-muted hover:bg-edge"
+              ? "border border-accent/50 bg-accent/15 text-accent hover:bg-accent/25"
+              : "border border-edge bg-panel2 text-muted hover:border-edgeStrong hover:text-ink"
           }`}
           title={
             holdings > 0
@@ -111,7 +118,7 @@ export default function Header() {
         <button
           onClick={() => setPowerOpen(true)}
           className={`flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-            powerOn ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-panel2 text-muted hover:bg-edge"
+            powerOn ? "border border-accent/50 bg-accent/15 text-accent hover:bg-accent/25" : "border border-edge bg-panel2 text-muted hover:border-edgeStrong hover:text-ink"
           }`}
           title="Power Mode — scale the engine to your machine (laptop ↔ full power)"
         >
@@ -119,7 +126,7 @@ export default function Header() {
         </button>
         <button
           onClick={() => setDossierOpen(true)}
-          className="flex items-center gap-1 rounded-md bg-panel2 px-2.5 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:bg-edge hover:text-ink"
+          className="flex items-center gap-1 rounded-md border border-edge bg-panel2 px-2.5 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:border-edgeStrong hover:text-ink"
           title="Company Dossier — a source-backed research file for any stock"
         >
           🔎 Dossier
@@ -131,7 +138,7 @@ export default function Header() {
               ? "bg-up/15 text-up hover:bg-up/25"
               : aiFailing
                 ? "bg-warn/15 text-warn hover:bg-warn/25"
-                : "bg-panel2 text-muted hover:bg-edge"
+                : "border border-edge bg-panel2 text-muted hover:border-edgeStrong hover:text-ink"
           }`}
           title={
             aiWorking
