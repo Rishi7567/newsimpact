@@ -166,7 +166,7 @@ export default function TheDesk({ ticker }: { ticker: string }) {
               <span className={a.direction >= 0 ? "text-up" : "text-down"}>
                 {a.direction >= 0 ? "▲" : "▼"}
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 break-words">
                 <span className="text-ink">{a.text}</span>
                 <span className="text-muted">
                   {" "}

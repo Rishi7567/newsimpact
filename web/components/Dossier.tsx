@@ -649,7 +649,14 @@ export default function Dossier({ open, onClose }: { open: boolean; onClose: () 
                 value={q}
                 autoFocus
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search a company or symbol to open its dossier…"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    const pickTicker = hits[0]?.ticker ?? q.trim().toUpperCase();
+                    if (pickTicker) pick(pickTicker);
+                  }
+                }}
+                placeholder="Search a company or symbol, or type a ticker + Enter…"
                 aria-label="Search a company or symbol"
                 className="w-full rounded-md border border-edge bg-bg px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
               />
@@ -670,6 +677,12 @@ export default function Dossier({ open, onClose }: { open: boolean; onClose: () 
                 </ul>
               ) : null}
             </div>
+
+            {!data && !loading ? (
+              <p className="text-[10px] text-muted">
+                Not in the list (e.g. a brand-new listing)? Type the exact ticker and press Enter.
+              </p>
+            ) : null}
 
             {loading ? (
               <p className="py-6 text-center text-[12px] text-muted">
