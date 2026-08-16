@@ -101,7 +101,7 @@ export default function DailyLedger() {
   return (
     <div className="rounded-lg border border-edge bg-panel p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">
+        <h3 className="sec-head">
           Daily ledger
         </h3>
         <button
