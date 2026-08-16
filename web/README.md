@@ -14,6 +14,10 @@ It runs **fully on the seeded golden path with zero API keys**.
   conference; the transcript ticker streams the market-moving line and the **impact
   panel** reacts in real time (affected tickers, calibrated confidence, predicted vs.
   realized move, event-study p-value).
+- **Company Dossier + The Desk** — click **🔎 Dossier** (opt-in) for a source-backed research
+  file on any stock: outlook, catalyst calendar, connections, fundamentals, market structure,
+  news sentiment, red flags, and filings. **The Desk** lets you add what you know for a weighted,
+  reversible update to the read.
 - **Never broken** — if any embed fails or a key is missing, tiles fall back to clean
   posters; the panel is pre-populated. No spinners-of-death, no stack traces.
 
@@ -36,8 +40,9 @@ Nothing fabricated ships as a live claim. Not investment advice.
 ## Structure
 ```
 app/            Next.js App Router (layout, page, global styles)
-components/      Header, VideoWall, Tile, YouTubePlayer, ImpactPanel, TranscriptTicker
-lib/            types, Zustand store (state machine), rotation logic
+components/      Header, VideoWall, Tile, YouTubePlayer, ImpactPanel, TranscriptTicker,
+                Dossier, TheDesk (the opt-in research file)
+lib/            types, Zustand store (state machine), rotation logic, dossier + desk clients
 data/           sources (YouTube channels) + goldenPath (seed scenario)
 ```
 

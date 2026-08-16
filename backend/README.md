@@ -25,6 +25,16 @@ newsimpact/
   ingest.py         push-first feed polling
   fastgate.py       Aho-Corasick relevance gate + SimHash dedup
   ...
+  # Company Dossier + The Desk (flag-gated, opt-in):
+  dossier.py        per-company dossier orchestrator + cache
+  catalyst.py       catalyst calendar (earnings, ex-div, index reviews, IPO lock-ups)
+  fundamentals.py   financials + valuation red flags
+  market_structure.py  short interest, insider activity, volume/vol anomalies
+  knowledge_graph.py   who a stock is wired to (suppliers/peers) + indirect-news routing
+  news_sentiment.py    FinBERT tone over recent headlines
+  outlook.py / explain.py   evidence-synthesis outlook + attribution ("show your work")
+  desk.py / desk_store.py   The Desk: human-in-the-loop reasoning + reversible assumption log
+  edgar.py / marketdata.py / provenance.py   EDGAR client, quote adapter, sourced-fact envelope
 scripts/            build_*, train_*, verify_*, and demo scripts
 data/               precomputed caches (universe, returns, profiles, graphs)
 ```

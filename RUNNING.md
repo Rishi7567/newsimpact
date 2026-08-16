@@ -125,6 +125,23 @@ The panel shows your detected **GPU / CPU / RAM** and recommends a mode. API: `G
 /settings/mode`, `GET /power/stats`. For on-air audio also install faster-whisper
 (`pip install faster-whisper`).
 
+### 🔎 Company Dossier + The Desk (opt-in)
+
+Click **🔎 Dossier** in the header → **Enable Dossier** (off by default, local, machine-scoped).
+Search a company — or type any ticker and press **Enter** (works for brand-new listings) — to open
+a source-backed research file: **outlook**, **catalyst calendar** (earnings, ex-dividend, index
+dates, IPO lock-ups), **connections**, **fundamentals**, **market structure** (short interest,
+insiders, anomalies), **news sentiment** (FinBERT), **red flags**, and **filings**. Every fact
+shows its source and as-of date; the outlook **abstains** when unsure.
+
+**The Desk** (inside each dossier): add what you know → a **weighted, reversible** update, kept
+separate from the data and capped so a hunch can't dominate. Suspected insider (non-public) info is
+flagged and treated as a hypothesis only. Your inputs stay on this machine.
+
+Data comes from **SEC EDGAR + yfinance**; FinBERT downloads once to your model cache. API:
+`GET/POST /settings/dossier`, `GET /dossier/{ticker}` (+`/refresh`), `GET /desk/{ticker}`,
+`POST /desk/{ticker}/message`, `.../assumptions/{id}/remove`, `.../feedback`.
+
 ### Storage & retention (safe to run 24/7)
 
 The app keeps its footprint tiny — runtime data is bounded and everything stays local.

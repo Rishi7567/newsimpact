@@ -140,6 +140,17 @@ Power **off** changes nothing. It raises **coverage & depth**, not the honest ac
 | **Show me the sources ("connect the dots")** | Every "news → your stock" claim expands into an inspectable **evidence graph**: the real headline + **clickable source links** (primary + corroborating outlets) → typed event → theme move → the statistical link (corr, p) → your stock. Verify it yourself |
 | **Closed-loop daily ritual** | A morning **brief** ("what's moving your holdings") + a **scorecard** ("recent calls: 4/6 correct") + a **daily ledger** with a one-click **"grade yesterday's calls"** — the honest feedback loop no incumbent offers |
 
+### 🔎 Company Dossier + The Desk — a research file for your stocks
+
+Open a source-backed dossier for any ticker from the header (**🔎 Dossier**; opt-in, off by
+default, fully local).
+
+| Feature | What it does |
+|---|---|
+| **Company Dossier** | One page per stock: an **outlook**, a **catalyst calendar** (earnings, ex-dividend, index dates, **IPO lock-ups**) with an elevated-risk-window banner, **connections** (suppliers/peers, so indirect news reaches you), **fundamentals**, **market structure** (short interest, insider activity, volume anomalies), **news sentiment** (FinBERT over recent headlines), **red flags**, and **filings** — every fact cited with its source and as-of date |
+| **Honest outlook** | Synthesizes the dossier's own evidence into a lean with a confidence tier and a **"Why?"** attribution; it **abstains** when evidence is thin or conflicting, and never gives a price target |
+| **The Desk** | Add what *you* know that the app can't fetch → a **weighted, reversible** update, capped so a hunch can't dominate, kept separate from the hard data, telling you if the read **hinges on you being right**. Suspected insider (non-public) info is flagged and treated as a hypothesis, never a trade signal |
+
 ### Built to fork & extend
 
 | Feature | What it does |
@@ -314,6 +325,10 @@ brief + ledger ("grade yesterday's calls").
 
 **Power Mode:** one in-app switch scaling laptop → full-power (all-channel GPU ASR, full-story
 reads, deeper graph, durable local transcript history).
+
+**Company Dossier + The Desk:** a source-backed, per-stock research file (outlook, catalyst
+calendar, connections, fundamentals, market structure, news sentiment, red flags, filings) plus
+human-in-the-loop reasoning that folds in what you know — opt-in, fully local.
 
 **Exploring:** using the transcript history to cross-connect breaking stories with what was
 heard/read earlier; a visible "what Power Mode did for you" summary; adaptive CPU/RAM
