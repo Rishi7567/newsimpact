@@ -59,7 +59,7 @@ export default function Header() {
   const statusLabel = !health ? "offline" : health.status === "ok" ? "systems ok" : "degraded";
 
   return (
-    <header className="flex items-center justify-between gap-4 border-b-2 border-edgeStrong bg-panel px-4 py-3">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b-2 border-edgeStrong bg-panel px-4 py-3">
       <div className="flex items-center gap-3">
         <div className="flex h-9 w-9 items-center justify-center rounded-md bg-accent text-base font-black text-accentInk shadow-card">
           N
@@ -82,7 +82,7 @@ export default function Header() {
         <span className="rounded-md border border-edge bg-panel2 px-2 py-1">{goldenPath.subtitle}</span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span
           className="flex items-center gap-1.5 rounded-md border border-edge bg-panel2 px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted"
           title={

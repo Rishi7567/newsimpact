@@ -14,13 +14,13 @@ export default function TranscriptTicker() {
     <div className="flex h-full items-center gap-3 overflow-hidden rounded-lg border border-edge bg-panel px-3">
       <span className="flex items-center gap-1.5 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-down">
         <span className="h-1.5 w-1.5 animate-livepulse rounded-full bg-down" />
-        live transcript
+        {demoActive ? "replay · paraphrased" : "transcript"}
       </span>
 
       {!demoActive || !latest ? (
         <span className="truncate text-[13px] text-muted">
-          Press <span className="text-accent">Play golden path</span> to stream the
-          FOMC press conference and watch the impact panel react in real time…
+          Press <span className="text-accent">Play golden path</span> to replay
+          the Sep 2023 FOMC event (remarks paraphrased) and watch the impact panel react…
         </span>
       ) : (
         <span

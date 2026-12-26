@@ -137,7 +137,7 @@ export default function ImpactPanel() {
         <div className="mt-2 flex flex-wrap gap-1.5">
           {a.keyPhrases.map((k) => (
             <span key={k} className="rounded bg-bg px-1.5 py-0.5 text-[11px] text-accent">
-              “{k}”
+              {k}
             </span>
           ))}
         </div>
@@ -173,10 +173,11 @@ export default function ImpactPanel() {
           Affected ({impacts.length})
         </h2>
         <span className="text-[11px] text-muted">
-          directional hit-rate{" "}
-          <span className="font-mono text-up">
-            {(a.realizedHitRate * 100).toFixed(0)}%
-          </span>
+          moved as called{" "}
+          <span className="font-mono text-ink">
+            {impacts.filter((s) => s.correct).length}/{impacts.length}
+          </span>{" "}
+          · one event
         </span>
       </div>
 
@@ -189,7 +190,8 @@ export default function ImpactPanel() {
       <p className="mt-auto pt-2 text-[11px] leading-snug text-muted/70">
         Event-study values (realized, abnormal, p) are computed from real market data via
         the backend. Single-event significance is weak by design — only bonds (TLT) clear
-        p&lt;0.10; tech fell mostly with the market. Not investment advice.
+        p&lt;0.10; tech fell mostly with the market. Remarks and key
+        phrases are paraphrased, not verbatim quotes. Not investment advice.
       </p>
     </aside>
   );

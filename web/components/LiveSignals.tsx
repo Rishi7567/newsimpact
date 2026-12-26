@@ -298,10 +298,10 @@ export default function LiveSignals() {
     return (
       <aside className="flex h-full flex-col gap-3 rounded-lg border border-edge bg-panel p-3">
         <h2 className="sec-head">Live Signals</h2>
-        <EmptyState title="Live feed needs the backend">
-          Start the API and set{" "}
-          <span className="font-mono text-accent">NEXT_PUBLIC_API_BASE_URL</span> — it then reads
-          channels (OCR) and news wires (RSS) and lights up affected stocks here.
+        <EmptyState title="Live signals run on your own machine">
+          Reading channels and news wires needs the backend, which isn&apos;t connected here. Try the
+          Scanner examples or <span className="text-accent">▶ Play golden path</span> to see how it
+          works.
         </EmptyState>
       </aside>
     );

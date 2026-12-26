@@ -631,12 +631,18 @@ export default function Dossier({ open, onClose }: { open: boolean; onClose: () 
               Price, red flags, fundamentals, and filings — every fact cited, nothing guessed. It&apos;s
               off by default — turn it on to use it. Stays on this machine.
             </p>
-            <button
-              onClick={enable}
-              className="mt-3 rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-accentInk hover:bg-accent/85"
-            >
-              Enable Dossier
-            </button>
+            {process.env.NEXT_PUBLIC_API_BASE_URL ? (
+              <button
+                onClick={enable}
+                className="mt-3 rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-accentInk hover:bg-accent/85"
+              >
+                Enable Dossier
+              </button>
+            ) : (
+              <p className="mt-3 text-[12px] text-warn">
+                Needs the backend running on your own machine — not available on this page.
+              </p>
+            )}
           </div>
         ) : enabled === null ? (
           <p className="py-6 text-center text-[12px] text-muted">Checking…</p>

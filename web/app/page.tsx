@@ -23,8 +23,14 @@ import { SOURCES, INITIAL_LIVE } from "@/data/sources";
 const TRANSCRIPT_STEP_MS = 2600; // pace transcript lines stream in
 const IMPACT_REVEAL_START = 4; // reveal impacts once the hawkish line lands
 
+// No backend configured (e.g. the hosted page): open on the Scanner's real examples and skip
+// onboarding, which promises live watching that only a running engine can do.
+const HAS_API = !!process.env.NEXT_PUBLIC_API_BASE_URL;
+
 export default function Home() {
-  const [rightMode, setRightMode] = useState<"scanner" | "live" | "proof">("live");
+  const [rightMode, setRightMode] = useState<"scanner" | "live" | "proof">(
+    HAS_API ? "live" : "scanner",
+  );
   const [rightWidth, setRightWidth] = useState(380); // px width of the stock panel
   const dragging = useRef(false);
   const lastTopAlert = useRef<string | null>(null);
@@ -60,7 +66,7 @@ export default function Home() {
     const watched = loadWatching();
     setWatchlist(owned);
     setWatching(watched);
-    if (hasOnboarded()) return;
+    if (!HAS_API || hasOnboarded()) return;
     if (owned.length === 0 && watched.length === 0) setOnboardingOpen(true);
     else markOnboarded();
   }, [setWatchlist, setWatching, setOnboardingOpen]);
